@@ -1,4 +1,4 @@
-import { calcolaMovimento, daArticolo, filtraArticoli, testoMovimento } from './magazzino'
+import { calcolaMovimento, daArticolo, filtraArticoli, ordinaArticoli, testoMovimento } from './magazzino'
 import type { Articolo, Movimento } from './tipi'
 
 describe('daArticolo: i vecchi voci del listino restano valide', () => {
@@ -146,4 +146,51 @@ describe('filtraArticoli', () => {
     expect(filtraArticoli(lista, 'fior', 'materiale')).toEqual([])
   })
   it('nessun risultato', () => expect(filtraArticoli(lista, 'zzz', '')).toEqual([]))
+})
+
+describe('ordinaArticoli', () => {
+  const art = (nome: string, altro: Partial<Articolo> = {}): Articolo => ({
+    id: nome,
+    nome,
+    tipo: 'materiale',
+    unita: 'pezzi',
+    giacenza: 1,
+    attivo: true,
+    ...altro,
+  })
+  const nomi = (lista: Articolo[]) => lista.map((a) => a.nome)
+
+  it('per nome segue l\'italiano: maiuscole e accenti non contano, i numeri vanno in ordine', () => {
+    const lista = [art('nastro 10'), art('Étichette'), art('Nastro 2'), art('anelli'), art('Fiocchi')]
+    expect(nomi(ordinaArticoli(lista, 'nome', true))).toEqual(['anelli', 'Étichette', 'Fiocchi', 'Nastro 2', 'nastro 10'])
+  })
+
+  it('non tocca la lista di partenza', () => {
+    const lista = [art('b'), art('a')]
+    ordinaArticoli(lista, 'nome', true)
+    expect(nomi(lista)).toEqual(['b', 'a'])
+  })
+
+  it('per giacenza non mescola pezzi, peso, volume e lunghezza; i finiti vengono prima di tutti', () => {
+    const lista = [
+      art('Nastro', { unita: 'm', giacenza: 200 }),
+      art('Profumo', { unita: 'ml', giacenza: 50 }),
+      art('Cera', { unita: 'kg', giacenza: 3000 }),
+      art('Colorante', { unita: 'g', giacenza: 20 }),
+      art('Stoppini', { giacenza: 500 }),
+      art('Olio', { unita: 'l', giacenza: 0 }),
+    ]
+    expect(nomi(ordinaArticoli(lista, 'giacenza', true))).toEqual(['Olio', 'Stoppini', 'Colorante', 'Cera', 'Profumo', 'Nastro'])
+  })
+
+  it('il vecchio prezzo rimasto su un materiale non conta', () => {
+    const lista = [art('Cera', { prezzoCent: 1 }), art('Candela', { tipo: 'prodotto', prezzoCent: 800 })]
+    expect(nomi(ordinaArticoli(lista, 'prezzo', true))).toEqual(['Candela', 'Cera'])
+  })
+
+  it('a parità di valore resta l\'ordine per nome, anche al contrario', () => {
+    const lista = [art('b'), art('c'), art('a')]
+    expect(nomi(ordinaArticoli(lista, 'giacenza', false))).toEqual(['a', 'b', 'c'])
+    expect(nomi(ordinaArticoli(lista, 'tipo', false))).toEqual(['a', 'b', 'c'])
+  })
 })

@@ -83,7 +83,6 @@ a.bottone { display: inline-block; text-decoration: none; text-align: center; li
   border-radius: 999px; color: var(--legno); text-decoration: none; font-weight: 600; font-size: .9rem; background: var(--carta); }
 .scorciatoie a:active { background: #f3e2cb; }
 .nota { color: var(--testo-tenue); font-size: .85rem; margin: .4rem 0 0; }
-.giacenza { font-size: 1.6rem; font-weight: 700; margin: .2rem 0; color: var(--legno); }
 .movimento { margin: .45rem 0; }
 .spunta { display: flex; align-items: center; gap: .5rem; font-weight: 400; margin: .75rem 0; }
 .spunta input { width: auto; min-height: 0; }
@@ -99,3 +98,42 @@ a.bottone.secondario-link { background: transparent; color: var(--arancio); bord
 .linguette { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }
 .linguette button { flex: none; min-height: 44px; background: transparent; color: var(--legno); border: 2px solid var(--bordo); }
 .linguette button[aria-pressed="true"] { background: var(--arancio); color: #fff; border-color: var(--arancio); }
+
+/* tabella del magazzino: compatta, come un foglio di calcolo. Larghezze fisse: non allarga mai la pagina */
+.tabella { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; background: var(--carta);
+  border-top: 1px solid var(--bordo); border-left: 1px solid var(--bordo); font-size: .95rem; }
+.tabella th, .tabella td { padding: .3rem .5rem; text-align: left; vertical-align: middle; overflow-wrap: anywhere;
+  border-right: 1px solid var(--bordo); border-bottom: 1px solid var(--bordo); }
+.tabella th { position: sticky; top: 0; z-index: 1; padding: 0; background: #efe3d0; }
+.tabella th button { display: block; width: 100%; min-height: 44px; padding: .3rem .5rem; border-radius: 0;
+  background: transparent; color: var(--legno); font-size: .85rem; text-align: left; white-space: nowrap; }
+.tabella th button:focus-visible { outline: 3px solid var(--arancio); outline-offset: -3px; }
+.tabella .col-tipo { width: 7rem; }
+.tabella .col-giacenza { width: 7.5rem; }
+.tabella .col-prezzo { width: 6.5rem; }
+.tabella .col-azioni { width: 7rem; text-align: center; }
+.tabella td.col-giacenza, .tabella td.col-prezzo, .tabella th.col-giacenza button, .tabella th.col-prezzo button { text-align: right; }
+.tabella td.col-giacenza { font-weight: 700; }
+.tabella tbody:nth-of-type(even) > tr:first-child { background: #f8f0e3; }
+.tabella tbody > tr:first-child:hover { background: #f3e2cb; }
+.tabella .spento-riga { color: var(--testo-tenue); }
+.tabella td.col-azioni button { width: 100%; min-height: 36px; padding: .25rem .4rem; font-size: .85rem; }
+.tabella .freccia { display: none; }
+.tabella .pannello > td { padding: .75rem; background: #fff; border-bottom: 3px solid var(--arancio-chiaro); }
+.tabella .pannello h3:first-child { margin-top: 0; }
+
+/* telefono: niente colonna Tipo (ci sono le linguette) e il pulsante diventa una freccia */
+@media (max-width: 599px) {
+  .tabella { font-size: .875rem; }
+  .tabella th, .tabella td { padding: .3rem; }
+  .tabella th { padding: 0; }
+  .tabella th button { padding: .3rem; font-size: .8rem; }
+  .tabella th.col-tipo, .tabella td.col-tipo { width: 0; padding: 0; border: 0; overflow: hidden; }
+  .tabella .col-tipo > * { display: none; }
+  .tabella .col-giacenza { width: 5.75rem; }
+  .tabella .col-prezzo { width: 4.75rem; }
+  .tabella .col-azioni { width: 3.25rem; }
+  .tabella .testo-pulsante { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tabella .freccia { display: inline; }
+  .tabella .pannello > td { padding: .6rem; }
+}

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Magazzino from './Magazzino'
 import { ErroreRegola } from '../lib/stati'
@@ -10,10 +10,13 @@ const h = vi.hoisted(() => ({
   crea: vi.fn(),
   aggiorna: vi.fn(),
   registra: vi.fn(),
+  // per simulare i dati che cambiano mentre la pagina è aperta
+  avvisa: (() => {}) as (a: Articolo[]) => void,
 }))
 
 vi.mock('../data/magazzino', () => ({
   ascoltaArticoli: (cb: (a: Articolo[]) => void) => {
+    h.avvisa = cb
     cb(h.articoli)
     return () => {}
   },
@@ -41,22 +44,45 @@ beforeEach(() => {
 })
 
 const apri = () => render(<Magazzino />)
-const presente = (nome: string) => screen.queryByRole('article', { name: `Articolo ${nome}` }) !== null
-const scheda = (nome: string) => screen.getByRole('article', { name: `Articolo ${nome}` })
+// ogni articolo è un gruppo di righe della tabella: la riga con i dati e, se aperta, quella con le azioni
+const presente = (nome: string) => screen.queryByRole('rowgroup', { name: `Articolo ${nome}` }) !== null
+const scheda = (nome: string) => screen.getByRole('rowgroup', { name: `Articolo ${nome}` })
+const celle = (nome: string) => within(within(scheda(nome)).getAllByRole('row')[0]).getAllByRole('cell')
+const nomi = () => screen.queryAllByRole('rowgroup', { name: /^Articolo / }).map((g) => g.getAttribute('aria-label')!.replace('Articolo ', ''))
+const intestazione = (colonna: string) => screen.getByRole('columnheader', { name: colonna })
+const ordinaPer = (colonna: string) => userEvent.click(within(intestazione(colonna)).getByRole('button', { name: colonna }))
 const gestisci = (nome: string) => userEvent.click(within(scheda(nome)).getByRole('button', { name: new RegExp(`Gestisci ${nome}`) }))
 
 describe('elenco', () => {
-  it('mostra la giacenza nell\'unità di ogni articolo', () => {
+  it('è una tabella con le intestazioni delle colonne', () => {
     apri()
-    expect(screen.getByLabelText('Giacenza di Cera di soia')).toHaveTextContent('2,5 kg')
-    expect(screen.getByLabelText('Giacenza di Stoppini')).toHaveTextContent('1 pezzo')
-    expect(screen.getByLabelText('Giacenza di Candela grande')).toHaveTextContent('12 pezzi')
+    const tabella = screen.getByRole('table', { name: 'Articoli del magazzino' })
+    for (const colonna of ['Nome', 'Tipo', 'Giacenza', 'Prezzo', 'Azioni']) {
+      expect(within(tabella).getByRole('columnheader', { name: colonna })).toBeInTheDocument()
+    }
   })
 
-  it('i prodotti mostrano il prezzo, i materiali no', () => {
+  it('ogni riga mostra nome, tipo e giacenza nell\'unità dell\'articolo', () => {
     apri()
-    expect(within(scheda('Candela grande')).getByText(/8,00 € al pezzo/)).toBeInTheDocument()
-    expect(within(scheda('Cera di soia')).queryByText(/€/)).not.toBeInTheDocument()
+    expect(celle('Cera di soia')[0]).toHaveTextContent('Cera di soia')
+    expect(celle('Cera di soia')[1]).toHaveTextContent('Materiale')
+    expect(celle('Cera di soia')[2]).toHaveTextContent('2,5 kg')
+    expect(celle('Stoppini')[2]).toHaveTextContent('1 pezzo')
+    expect(celle('Candela grande')[1]).toHaveTextContent('Prodotto')
+    expect(celle('Candela grande')[2]).toHaveTextContent('12 pezzi')
+  })
+
+  it('un materiale che era un prodotto non mostra più il vecchio prezzo', () => {
+    h.articoli = [{ ...cera, prezzoCent: 500 }]
+    apri()
+    expect(celle('Cera di soia')[3]).toHaveTextContent('—')
+  })
+
+  it('i prodotti mostrano il prezzo, i materiali un trattino', () => {
+    apri()
+    expect(celle('Candela grande')[3]).toHaveTextContent('8,00 €')
+    expect(celle('Cera di soia')[3]).toHaveTextContent('—')
+    expect(celle('Cera di soia')[3]).not.toHaveTextContent('€')
   })
 
   it('i disattivati sono nascosti finché non li chiedi', async () => {
@@ -402,8 +428,104 @@ describe('modifica articolo', () => {
   })
 })
 
+describe('ordinamento delle colonne', () => {
+  const scatola: Articolo = { id: 'a5', nome: 'Scatola regalo', tipo: 'prodotto', unita: 'pezzi', giacenza: 0, prezzoCent: 300, attivo: true }
+  beforeEach(() => {
+    h.articoli = [stoppini, scatola, cera, candela]
+  })
+
+  it('all\'apertura è ordinata per nome', () => {
+    apri()
+    expect(nomi()).toEqual(['Candela grande', 'Cera di soia', 'Scatola regalo', 'Stoppini'])
+    expect(intestazione('Nome')).toHaveAttribute('aria-sort', 'ascending')
+    expect(intestazione('Giacenza')).not.toHaveAttribute('aria-sort')
+  })
+
+  it('toccando di nuovo la stessa colonna l\'ordine si inverte', async () => {
+    apri()
+    await ordinaPer('Nome')
+    expect(nomi()).toEqual(['Stoppini', 'Scatola regalo', 'Cera di soia', 'Candela grande'])
+    expect(intestazione('Nome')).toHaveAttribute('aria-sort', 'descending')
+    await ordinaPer('Nome')
+    expect(nomi()[0]).toBe('Candela grande')
+  })
+
+  it('per tipo: prima i materiali, a parità di tipo per nome', async () => {
+    apri()
+    await ordinaPer('Tipo')
+    expect(nomi()).toEqual(['Cera di soia', 'Stoppini', 'Candela grande', 'Scatola regalo'])
+    expect(intestazione('Tipo')).toHaveAttribute('aria-sort', 'ascending')
+    expect(intestazione('Nome')).not.toHaveAttribute('aria-sort')
+  })
+
+  it('per giacenza: prima quelli finiti, poi dal meno al più', async () => {
+    apri()
+    await ordinaPer('Giacenza')
+    expect(nomi()).toEqual(['Scatola regalo', 'Stoppini', 'Candela grande', 'Cera di soia'])
+    await ordinaPer('Giacenza')
+    expect(nomi()).toEqual(['Cera di soia', 'Candela grande', 'Stoppini', 'Scatola regalo'])
+  })
+
+  it('per prezzo: chi non ha prezzo resta in fondo in tutti e due i versi', async () => {
+    apri()
+    await ordinaPer('Prezzo')
+    expect(nomi()).toEqual(['Scatola regalo', 'Candela grande', 'Cera di soia', 'Stoppini'])
+    await ordinaPer('Prezzo')
+    expect(nomi()).toEqual(['Candela grande', 'Scatola regalo', 'Cera di soia', 'Stoppini'])
+  })
+
+  it('l\'ordine scelto resta anche filtrando', async () => {
+    apri()
+    await ordinaPer('Nome')
+    await userEvent.click(screen.getByRole('button', { name: 'Materiali (2)' }))
+    expect(nomi()).toEqual(['Stoppini', 'Cera di soia'])
+  })
+
+  it('l\'ordine scelto resta anche dopo una ricerca senza risultati', async () => {
+    apri()
+    await ordinaPer('Nome')
+    await userEvent.type(screen.getByLabelText('Cerca nel magazzino'), 'zzz')
+    await userEvent.clear(screen.getByLabelText('Cerca nel magazzino'))
+    expect(nomi()[0]).toBe('Stoppini')
+  })
+
+  it('il pannello aperto resta con il suo articolo quando si riordina', async () => {
+    apri()
+    await gestisci('Stoppini')
+    await userEvent.type(within(scheda('Stoppini')).getByLabelText('Quantità (in pezzi)'), '7')
+    await ordinaPer('Nome')
+    expect(within(scheda('Stoppini')).getByLabelText('Quantità (in pezzi)')).toHaveValue('7')
+    expect(within(scheda('Cera di soia')).queryByLabelText(/Quantità/)).not.toBeInTheDocument()
+  })
+})
+
+describe('la riga aperta non salta via', () => {
+  const caricati = () => [{ ...stoppini, giacenza: 500 }, cera, candela]
+
+  it('se la giacenza cambia resta dov\'è, con il numero nuovo; chiudendola va al suo posto', async () => {
+    apri()
+    await ordinaPer('Giacenza')
+    expect(nomi()).toEqual(['Stoppini', 'Candela grande', 'Cera di soia'])
+    await gestisci('Stoppini')
+    act(() => h.avvisa(caricati()))
+    expect(nomi()).toEqual(['Stoppini', 'Candela grande', 'Cera di soia'])
+    expect(celle('Stoppini')[2]).toHaveTextContent('500 pezzi')
+    await userEvent.click(within(scheda('Stoppini')).getByRole('button', { name: 'Chiudi Stoppini' }))
+    expect(nomi()).toEqual(['Candela grande', 'Stoppini', 'Cera di soia'])
+  })
+
+  it('toccando un\'intestazione si riordina con i valori nuovi', async () => {
+    apri()
+    await ordinaPer('Giacenza')
+    await gestisci('Stoppini')
+    act(() => h.avvisa(caricati()))
+    await ordinaPer('Giacenza')
+    expect(nomi()).toEqual(['Cera di soia', 'Stoppini', 'Candela grande'])
+  })
+})
+
 describe('con molti articoli', () => {
-  it('mostra i primi 15 e "Mostra altri"; cambiando ricerca si riparte dall\'inizio', async () => {
+  it('la tabella li mostra tutti, senza "Mostra altri"', () => {
     h.articoli = Array.from({ length: 40 }, (_, i) => ({
       id: `m${i}`,
       nome: `Articolo ${String(i).padStart(2, '0')}`,
@@ -413,11 +535,8 @@ describe('con molti articoli', () => {
       attivo: true,
     }))
     apri()
-    expect(screen.getAllByRole('article')).toHaveLength(15)
-    await userEvent.click(screen.getByRole('button', { name: 'Mostra altri 15 (ne restano 25)' }))
-    expect(screen.getAllByRole('article')).toHaveLength(30)
-    await userEvent.type(screen.getByLabelText('Cerca nel magazzino'), 'articolo')
-    expect(screen.getAllByRole('article')).toHaveLength(15)
+    expect(screen.getAllByRole('rowgroup', { name: /^Articolo / })).toHaveLength(40)
+    expect(screen.queryByRole('button', { name: /Mostra altri/ })).not.toBeInTheDocument()
   })
 })
 

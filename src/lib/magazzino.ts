@@ -1,6 +1,6 @@
 import { normalizza } from './testo'
-import { ETICHETTE_MOVIMENTO, type Articolo, type IngredienteRicetta, type Movimento, type TipoArticolo, type TipoMovimento } from './tipi'
-import { formatQuantita, formatQuantitaComoda, UNITA, type Unita } from './unita'
+import { ETICHETTE_MOVIMENTO, ETICHETTE_TIPO, type Articolo, type IngredienteRicetta, type Movimento, type TipoArticolo, type TipoMovimento } from './tipi'
+import { DIMENSIONE, formatQuantita, formatQuantitaComoda, UNITA, type Famiglia, type Unita } from './unita'
 
 /** La ricetta salvata: si tengono solo gli ingredienti validi (id e quantità intera positiva). */
 function leggiRicetta(v: unknown): IngredienteRicetta[] | undefined {
@@ -57,4 +57,35 @@ export function testoMovimento(m: Movimento): string {
 export function filtraArticoli(articoli: Articolo[], ricerca: string, tipo: TipoArticolo | ''): Articolo[] {
   const q = normalizza(ricerca)
   return articoli.filter((a) => (!tipo || a.tipo === tipo) && (!q || normalizza(a.nome).includes(q)))
+}
+
+export type ColonnaArticoli = 'nome' | 'tipo' | 'giacenza' | 'prezzo'
+
+/** Il prezzo che conta: solo i Prodotti ne hanno uno (su un Materiale può restare quello di quando era un Prodotto). */
+export const prezzoDiVendita = (a: Articolo): number | undefined => (a.tipo === 'prodotto' ? a.prezzoCent : undefined)
+
+const alfabeto = new Intl.Collator('it', { sensitivity: 'base', numeric: true })
+const FAMIGLIE: Famiglia[] = ['conteggio', 'massa', 'volume', 'lunghezza']
+
+const CONFRONTI: Record<ColonnaArticoli, (a: Articolo, b: Articolo) => number> = {
+  nome: (a, b) => alfabeto.compare(a.nome, b.nome),
+  tipo: (a, b) => alfabeto.compare(ETICHETTE_TIPO[a.tipo], ETICHETTE_TIPO[b.tipo]),
+  // prima i finiti; poi pezzi, peso, volume e lunghezza restano separati: 20 g e 5 pezzi non si confrontano
+  giacenza: (a, b) =>
+    Number(a.giacenza > 0) - Number(b.giacenza > 0) ||
+    FAMIGLIE.indexOf(DIMENSIONE[a.unita]) - FAMIGLIE.indexOf(DIMENSIONE[b.unita]) ||
+    a.giacenza - b.giacenza,
+  prezzo: (a, b) => (prezzoDiVendita(a) ?? 0) - (prezzoDiVendita(b) ?? 0),
+}
+
+/**
+ * Una copia della lista ordinata per colonna. A parità di valore si va per nome (A→Z);
+ * ordinando per prezzo, chi non ne ha resta in fondo in tutti e due i versi.
+ */
+export function ordinaArticoli(articoli: Articolo[], colonna: ColonnaArticoli, crescente: boolean): Articolo[] {
+  const verso = crescente ? 1 : -1
+  const senzaPrezzo = (a: Articolo) => Number(colonna === 'prezzo' && prezzoDiVendita(a) === undefined)
+  return [...articoli].sort(
+    (a, b) => senzaPrezzo(a) - senzaPrezzo(b) || verso * CONFRONTI[colonna](a, b) || CONFRONTI.nome(a, b),
+  )
 }

@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { MostraAltri, usePaginazione } from '../componenti/Paginazione'
-import { SchedaArticolo } from '../componenti/SchedaArticolo'
+import { TabellaArticoli } from '../componenti/TabellaArticoli'
 import { ascoltaArticoli, creaArticolo } from '../data/magazzino'
 import { parseEuro } from '../lib/importi'
 import { filtraArticoli } from '../lib/magazzino'
@@ -102,7 +101,6 @@ export default function Magazzino() {
 
   const inUso = disattivati ? articoli : articoli.filter((a) => a.attivo)
   const visibili = filtraArticoli(inUso, ricerca, tipo)
-  const { visibili: pagina, resto, mostraAltri } = usePaginazione(visibili, 15, [ricerca, tipo, disattivati].join('|'))
   const conta = (t: TipoArticolo | '') => inUso.filter((a) => !t || a.tipo === t).length
   const nascosti = articoli.length - articoli.filter((a) => a.attivo).length
 
@@ -135,8 +133,7 @@ export default function Magazzino() {
       <div style={{ marginTop: '.75rem' }}>
         {articoli.length === 0 && <p>Il magazzino è vuoto. Aggiungi il primo articolo con «+ Nuovo articolo».</p>}
         {articoli.length > 0 && visibili.length === 0 && <p>Nessun articolo corrisponde.</p>}
-        {pagina.map((a) => <SchedaArticolo key={a.id} articolo={a} tutti={articoli} />)}
-        <MostraAltri resto={resto} onClick={mostraAltri} />
+        <TabellaArticoli articoli={visibili} tutti={articoli} />
       </div>
     </main>
   )

@@ -7,6 +7,9 @@
   .contenuto { margin-left: 0 !important; }
   .pagina { max-width: none; padding: 0; }
   .solo-stampa { display: block; }
+  /* le intestazioni della tabella sono pulsanti (per ordinare): in stampa devono restare */
+  .tabella th { position: static; }
+  .tabella th button { display: block !important; }
   .scheda { border: 1px solid #999; background: #fff; break-inside: avoid; }
   .badge { border: 1px solid #999; background: #fff; color: #000; }
   a { color: #000; text-decoration: none; }

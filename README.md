@@ -92,7 +92,7 @@ Design: `docs/superpowers/specs/2026-11-23-ricette-design.md`.
 Con molti ordini nessuna pagina è tutta aperta:
 
 - **Sezioni richiudibili** (`src/componenti/Sezione.tsx`); alcune ricordano se le hai aperte o chiuse per tutta la sessione (`ricorda`).
-- **"Mostra altri"** (`src/componenti/Paginazione.tsx`): 15 schede alla volta negli elenchi, 10 per gruppo nelle Spedizioni.
+- **"Mostra altri"** (`src/componenti/Paginazione.tsx`): 15 schede alla volta negli elenchi (non nel Magazzino, che è una tabella), 10 per gruppo nelle Spedizioni.
 - **Ordini**: ricerca per cliente o numero, scorciatoie con contatori (Tutti, Da incassare, In attesa di acconto, Spediti), "Da lavorare" che porta alle Spedizioni, altri filtri a scomparsa. I filtri stanno nell'indirizzo: `/ordini?cliente=<id>&stato=…&pagamento=…&canale=…`.
 - **Spedizioni**: con più di 3 ordini nella vista restano aperti solo il primo gruppo e le schede compatte, con il passo successivo a un tocco.
 - **Collegamenti**: percorso in alto (`Briciole`), ordine precedente e successivo, scorciatoie verso la scheda cliente, gli altri ordini del cliente, un nuovo ordine per lui, la vista giusta nelle Spedizioni; `/clienti/<id>?apri=spedizione` apre direttamente il modulo dell'indirizzo.
@@ -103,6 +103,7 @@ Con molti ordini nessuna pagina è tutta aperta:
 La pagina `/magazzino` (prima Listino) è un'unica lista di **articoli**: *Materiale* (si consuma nelle ricette) o *Prodotto* (si vende, sempre a pezzi, con un prezzo).
 Design: `docs/superpowers/specs/2026-11-23-magazzino-design.md`.
 
+- **Elenco**: una tabella compatta (`src/componenti/TabellaArticoli.tsx`) con tutti gli articoli, senza "Mostra altri". All'apertura è ordinata per nome; toccando Nome, Tipo, Giacenza o Prezzo si riordina (`ordinaArticoli` in `src/lib/magazzino.ts`). Per giacenza vengono prima i finiti, poi pezzi, peso, volume e lunghezza separati. Su telefono la colonna Tipo è nascosta. La riga aperta resta ferma anche se la giacenza cambia: va al suo posto quando la chiudi o riordini. «Gestisci» (la freccia su telefono) apre sotto la riga movimenti, ricetta e modifica.
 - **Unità**: pezzi, g, kg, ml, l, cm, m. La giacenza è salvata in unità base intera (g, ml, cm, pezzi): 1,25 kg = 1250. `src/lib/unita.ts` converte e valida (kg e l fino a 3 decimali, m fino a 2, il resto interi). Le future ricette potranno usare grammi su una scorta in chili con `inBase()`.
 - **Movimenti**: carico, scarico, correzione (inventario). Ogni movimento aggiorna la giacenza e scrive lo storico nella stessa transazione (`registraMovimento` in `src/data/magazzino.ts`). Uno scarico oltre la giacenza è rifiutato.
 - Collezione `listino` mantenuta (nome storico) con i campi nuovi letti con valori predefiniti: nessuna migrazione. Nuova collezione `movimenti`.

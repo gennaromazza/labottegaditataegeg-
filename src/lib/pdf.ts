@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf'
 import { formatData, formatEuro, haSpedizione, residuoCent, spedizioneCent, totaleOrdineCent, versatoCent } from './calcoli'
+import { eBanco } from './stati'
 import type { Ordine } from './tipi'
 
 /** I font PDF standard conoscono solo Latin-1 e €: emoji e altri simboli si tolgono invece di rompere il file. */
@@ -35,8 +36,12 @@ export async function generaPdfOrdine(o: Ordine, logoDataUrl?: string): Promise<
   doc.setFontSize(11)
   doc.text(sicuroPerPdf(`Cliente: ${o.clienteNome}`), margine, y)
   y += 6
+  if (eBanco(o)) {
+    doc.text('Ritiro al banco', margine, y)
+    y += 6
+  }
   if (o.dataConsegna) {
-    doc.text(`Consegna prevista: ${formatData(o.dataConsegna)}`, margine, y)
+    doc.text(`${eBanco(o) ? 'Ritiro previsto' : 'Consegna prevista'}: ${formatData(o.dataConsegna)}`, margine, y)
     y += 6
   }
   y += 4

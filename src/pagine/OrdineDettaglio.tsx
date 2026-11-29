@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BadgePagamento } from '../componenti/BadgePagamento'
 import { ascoltaCliente } from '../data/clienti'
-import { aggiungiPagamento, ascoltaOrdine, ascoltaOrdini, eliminaOrdine, rimuoviPagamento } from '../data/ordini'
+import { aggiungiPagamento, ascoltaOrdine, ascoltaOrdini, cambiaModalitaOrdine, eliminaOrdine, rimuoviPagamento } from '../data/ordini'
 import { oggiISO } from '../data/util'
 import { formatData, formatEuro, haSpedizione, residuoCent, spedizioneCent, totaleOrdineCent, versatoCent } from '../lib/calcoli'
 import { parseEuro } from '../lib/importi'
@@ -15,8 +15,8 @@ import { CostoSpedizione } from '../componenti/CostoSpedizione'
 import { AvvisoMateriali, useCambioStato } from '../componenti/CambioStato'
 import { Sezione } from '../componenti/Sezione'
 import { BadgeStato } from '../componenti/BadgeStato'
-import { ErroreRegola, statiSceglibili } from '../lib/stati'
-import { ETICHETTE_METODO, ETICHETTE_STATO, METODI, type Cliente, type MetodoPagamento, type Ordine, type Pagamento, type StatoOrdine } from '../lib/tipi'
+import { ErroreRegola, eBanco, etichettaStato, motivoCambioModalita, statiSceglibili } from '../lib/stati'
+import { ETICHETTE_METODO, METODI, type Cliente, type MetodoPagamento, type Ordine, type Pagamento, type StatoOrdine } from '../lib/tipi'
 
 const ERRORE_SCRITTURA = 'Non sono riuscito a salvare. Controlla la connessione e riprova.'
 
@@ -108,6 +108,7 @@ export default function OrdineDettaglio() {
   }
   const link = linkWhatsApp(vivo)
   const residuo = residuoCent(ordine)
+  const banco = eBanco(ordine)
 
   // l'ordine prima e quello dopo (per numero), per scorrere senza tornare all'elenco
   const precedente = tutti.filter((o) => o.numero < ordine.numero).sort((a, b) => b.numero - a.numero)[0]
@@ -155,6 +156,15 @@ export default function OrdineDettaglio() {
     })
   }
 
+  function cambiaTipo() {
+    const o = ordine!
+    const testo = banco
+      ? `Passare l'ordine n. ${o.numero} a spedizione? Potrai aggiungere il costo di spedizione e controllare l'indirizzo.`
+      : `Passare l'ordine n. ${o.numero} al ritiro al banco? Costo di spedizione, corriere e tracciamento vengono tolti.`
+    if (!window.confirm(testo)) return
+    void esegui(() => cambiaModalitaOrdine(o.id, banco ? 'online' : 'banco'))
+  }
+
   function togliPagamento(p: Pagamento) {
     if (window.confirm('Rimuovere questo pagamento? Sparirà anche dagli incassi.')) {
       void esegui(() => rimuoviPagamento(ordine!.id, p))
@@ -196,35 +206,43 @@ export default function OrdineDettaglio() {
           {successivo ? <Link to={`/ordini/${successivo.id}`}>n. {successivo.numero} · {successivo.clienteNome} →</Link> : <span />}
         </nav>
       )}
-      <p className="solo-stampa">Stato: {ETICHETTE_STATO[ordine.stato]}</p>
+      <p className="solo-stampa">Stato: {etichettaStato(ordine.stato, ordine)}</p>
       <p>
         <Link to={`/clienti/${ordine.clienteId}`}><strong>{ordine.clienteNome}</strong></Link>
         {ordine.clienteTelefono ? ` · ${ordine.clienteTelefono}` : ''} · {ordine.canale}
-        {ordine.dataConsegna ? ` · consegna ${formatData(ordine.dataConsegna)}` : ''}
+        {ordine.dataConsegna ? ` · ${banco ? 'ritiro' : 'consegna'} ${formatData(ordine.dataConsegna)}` : ''}
       </p>
 
       <p className="no-stampa">
-        {cliente?.spedizione ? (
+        {banco ? (
+          <><strong>Al banco</strong> · consegna a mano</>
+        ) : cliente?.spedizione ? (
           <>Spedizione a: {testoIndirizzo(cliente.spedizione)}</>
         ) : (
           <>Nessun indirizzo di spedizione. <Link to={`/clienti/${ordine.clienteId}?apri=spedizione`}>Aggiungilo nella scheda cliente</Link></>
         )}
       </p>
+      {banco && <p className="solo-stampa">Ritiro al banco</p>}
+      {motivoCambioModalita(ordine.stato) === null && (
+        <p className="no-stampa">
+          <button type="button" className="secondario" onClick={cambiaTipo}>{banco ? 'Passa a spedizione' : 'Passa al ritiro al banco'}</button>
+        </p>
+      )}
       {ordine.notePreparazione && <p className="solo-stampa">Preparazione: {ordine.notePreparazione}</p>}
 
-      <p className="no-stampa"><BadgeStato stato={ordine.stato} /></p>
+      <p className="no-stampa"><BadgeStato stato={ordine.stato} modalita={ordine.modalita} /></p>
       <div className="scorciatoie no-stampa" aria-label="Scorciatoie">
         <Link to={`/clienti/${ordine.clienteId}`}>Scheda cliente</Link>
         <Link to={filtroCliente}>Altri ordini di {vivo.clienteNome}</Link>
         <Link to={`/ordini/nuovo?cliente=${encodeURIComponent(ordine.clienteId)}`}>+ Nuovo ordine per {vivo.clienteNome}</Link>
-        <Link to={nelleSpedizioni}>Nelle Spedizioni</Link>
+        <Link to={nelleSpedizioni}>{banco ? 'Tra gli ordini da lavorare' : 'Nelle Spedizioni'}</Link>
       </div>
       <label htmlFor="stato" className="no-stampa">Stato dell&apos;ordine</label>
       <select id="stato" className="no-stampa" value={ordine.stato} onChange={(e) => {
         const nuovo = e.target.value as StatoOrdine
         void cambioStato.cambia(nuovo, nuovo === 'spedito' && !ordine.dataSpedizione ? { dataSpedizione: oggiISO() } : undefined)
       }}>
-        {statiSceglibili(ordine).map((s) => <option key={s} value={s}>{ETICHETTE_STATO[s]}</option>)}
+        {statiSceglibili(ordine).map((s) => <option key={s} value={s}>{etichettaStato(s, ordine)}</option>)}
       </select>
       {cambioStato.errore && <p className="errore no-stampa" role="alert">{cambioStato.errore}</p>}
       <div className="no-stampa">
@@ -302,9 +320,11 @@ export default function OrdineDettaglio() {
       </Sezione>
 
       <div className="no-stampa">
-        <Sezione titolo="Costo di spedizione" ricorda="dettaglio:costo-spedizione" aperta={!haSpedizione(ordine)}>
-          <CostoSpedizione key={`${ordine.id}-${ordine.costoSpedizioneCent ?? 'x'}`} ordine={ordine} />
-        </Sezione>
+        {!banco && (
+          <Sezione titolo="Costo di spedizione" ricorda="dettaglio:costo-spedizione" aperta={!haSpedizione(ordine)}>
+            <CostoSpedizione key={`${ordine.id}-${ordine.costoSpedizioneCent ?? 'x'}`} ordine={ordine} />
+          </Sezione>
+        )}
         <Sezione titolo="Altre azioni" ricorda="dettaglio:azioni">
           <p>
             <button type="button" className="pericolo" onClick={eliminaQuestoOrdine}>Elimina ordine</button>

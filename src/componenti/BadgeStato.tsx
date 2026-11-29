@@ -1,4 +1,5 @@
-import { ETICHETTE_STATO, type StatoOrdine } from '../lib/tipi'
+import { etichettaStato } from '../lib/stati'
+import type { Modalita, StatoOrdine } from '../lib/tipi'
 
 const CLASSE: Record<StatoOrdine, string> = {
   'in attesa acconto': 'avviso',
@@ -10,6 +11,6 @@ const CLASSE: Record<StatoOrdine, string> = {
   annullato: 'spento',
 }
 
-export function BadgeStato({ stato }: { stato: StatoOrdine }) {
-  return <span className={`badge ${CLASSE[stato]}`.trim()}>{ETICHETTE_STATO[stato]}</span>
+export function BadgeStato({ stato, modalita }: { stato: StatoOrdine; modalita?: Modalita }) {
+  return <span className={`badge ${CLASSE[stato]}`.trim()}>{etichettaStato(stato, { modalita })}</span>
 }

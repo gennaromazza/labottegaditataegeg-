@@ -4,7 +4,7 @@ import { RottaProtetta } from './auth/RottaProtetta'
 import { Guscio } from './componenti/Guscio'
 import Login from './pagine/Login'
 import Ordini from './pagine/Ordini'
-import OrdineForm from './pagine/OrdineForm'
+import NuovoOrdine from './pagine/NuovoOrdine'
 import OrdineDettaglio from './pagine/OrdineDettaglio'
 import ModificaOrdine from './pagine/ModificaOrdine'
 import Clienti from './pagine/Clienti'
@@ -25,7 +25,7 @@ export default function App() {
         <Route element={<RottaProtetta />}>
           <Route element={<Guscio />}>
             <Route path="/ordini" element={<Ordini />} />
-            <Route path="/ordini/nuovo" element={<OrdineForm />} />
+            <Route path="/ordini/nuovo" element={<NuovoOrdine />} />
             <Route path="/ordini/:id" element={<OrdineDettaglio />} />
             <Route path="/ordini/:id/modifica" element={<ModificaOrdine />} />
             <Route path="/clienti" element={<Clienti />} />

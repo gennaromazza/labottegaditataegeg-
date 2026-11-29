@@ -5,8 +5,9 @@ import { MostraAltri, usePaginazione } from '../componenti/Paginazione'
 import { Sezione } from '../componenti/Sezione'
 import { ascoltaOrdini } from '../data/ordini'
 import { residuoCent } from '../lib/calcoli'
+import { eBanco, etichettaStato } from '../lib/stati'
 import { normalizza } from '../lib/testo'
-import { CANALI, ETICHETTE_STATO, STATI, type Canale, type Ordine, type StatoOrdine } from '../lib/tipi'
+import { CANALI, STATI, type Canale, type Modalita, type Ordine, type StatoOrdine } from '../lib/tipi'
 
 type FiltroPagamento = '' | 'da-incassare' | 'saldati'
 type Scorciatoia = 'tutti' | 'da-incassare' | 'attesa' | 'spediti'
@@ -28,6 +29,8 @@ export default function Ordini() {
   const pagamentoParam = params.get('pagamento')
   const pagamento: FiltroPagamento = pagamentoParam === 'da-incassare' || pagamentoParam === 'saldati' ? pagamentoParam : ''
   const cliente = params.get('cliente') ?? ''
+  const tipoParam = params.get('tipo')
+  const tipo: Modalita | '' = tipoParam === 'online' || tipoParam === 'banco' ? tipoParam : ''
 
   function imposta(modifiche: Record<string, string>) {
     const nuovi = new URLSearchParams(params)
@@ -38,8 +41,12 @@ export default function Ordini() {
     setParams(nuovi, { replace: true })
   }
 
-  // le scorciatoie contano gli ordini del cliente scelto (se c'è), prima degli altri filtri
-  const base = cliente ? ordini.filter((o) => o.clienteId === cliente) : ordini
+  // le scorciatoie contano gli ordini del cliente e del tipo scelti, prima degli altri filtri
+  const delCliente = cliente ? ordini.filter((o) => o.clienteId === cliente) : ordini
+  const delTipo = (t: Modalita | '') => (t ? delCliente.filter((o) => eBanco(o) === (t === 'banco')) : delCliente)
+  const base = delTipo(tipo)
+  // senza un tipo scelto l'elenco è misto: le etichette non devono parlare solo di spedizione
+  const nomeStato = (s: StatoOrdine) => (!tipo && s === 'pronto' ? 'Pronto' : etichettaStato(s, { modalita: tipo || undefined }))
   const daIncassare = (o: Ordine) => o.stato !== 'annullato' && residuoCent(o) > 0
   const conteggi = {
     tutti: base.length,
@@ -72,12 +79,13 @@ export default function Ordini() {
     return true
   })
 
-  const { visibili: pagina, resto, mostraAltri } = usePaginazione(visibili, 15, [stato, canale, pagamento, cliente, ricerca].join('|'))
+  const { visibili: pagina, resto, mostraAltri } = usePaginazione(visibili, 15, [tipo, stato, canale, pagamento, cliente, ricerca].join('|'))
 
   const nomeCliente = cliente ? (ordini.find((o) => o.clienteId === cliente)?.clienteNome ?? 'cliente scelto') : ''
   const descrizioneFiltri = [
     nomeCliente,
-    stato ? ETICHETTE_STATO[stato] : '',
+    tipo === 'banco' ? 'al banco' : tipo === 'online' ? 'online' : '',
+    stato ? nomeStato(stato) : '',
     canale,
     pagamento === 'da-incassare' ? 'da incassare' : pagamento === 'saldati' ? 'saldati' : '',
     ricerca.trim() ? `"${ricerca.trim()}"` : '',
@@ -112,6 +120,14 @@ export default function Ordini() {
         <input id="cerca-ordini" autoComplete="off" value={ricerca} onChange={(e) => setRicerca(e.target.value)} />
       </div>
 
+      <div className="linguette no-stampa" role="group" aria-label="Tipo di ordine" style={{ marginTop: '.75rem' }}>
+        {([['', 'Tutti i tipi'], ['online', 'Online'], ['banco', 'Al banco']] as const).map(([t, testo]) => (
+          <button key={t} type="button" aria-pressed={tipo === t} onClick={() => imposta({ tipo: t })}>
+            {testo} ({delTipo(t).length})
+          </button>
+        ))}
+      </div>
+
       <div className="linguette no-stampa" role="group" aria-label="Scorciatoie" style={{ marginTop: '.75rem' }}>
         {SCORCIATOIE.map((s) => (
           <button key={s.id} type="button" aria-pressed={attiva === s.id} onClick={() => scegli(s.id)}>
@@ -130,7 +146,7 @@ export default function Ordini() {
               <label htmlFor="f-stato">Stato</label>
               <select id="f-stato" value={stato} onChange={(e) => imposta({ stato: e.target.value })}>
                 <option value="">Tutti</option>
-                {STATI.map((s) => <option key={s} value={s}>{ETICHETTE_STATO[s]}</option>)}
+                {STATI.map((s) => <option key={s} value={s}>{nomeStato(s)}</option>)}
               </select>
             </div>
             <div>

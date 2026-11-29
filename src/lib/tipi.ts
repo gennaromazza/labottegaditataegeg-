@@ -7,6 +7,8 @@ export type StatoOrdine =
   | 'spedito'
   | 'consegnato'
   | 'annullato'
+/** Online = si spedisce; banco = si consegna a mano. */
+export type Modalita = 'online' | 'banco'
 export type MetodoPagamento = 'contanti' | 'bonifico' | 'paypal' | 'altro'
 
 export const CANALI: Canale[] = ['TikTok', 'WhatsApp', 'Instagram', 'Facebook', 'Altro']
@@ -124,6 +126,7 @@ export interface Ordine {
   clienteNome: string
   clienteTelefono?: string
   canale: Canale
+  modalita?: Modalita // assente = online (ordini creati prima che esistesse il banco)
   righe: Riga[]
   stato: StatoOrdine
   notePreparazione?: string

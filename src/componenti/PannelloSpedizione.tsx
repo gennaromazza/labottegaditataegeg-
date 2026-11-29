@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { aggiornaOrdine } from '../data/ordini'
+import { aggiornaOrdine, cambiaStatoOrdine } from '../data/ordini'
 import { oggiISO } from '../data/util'
 import { formatData } from '../lib/calcoli'
-import { puoCambiareStato } from '../lib/stati'
+import { ErroreRegola, puoCambiareStato } from '../lib/stati'
 import type { Ordine, Spedizione } from '../lib/tipi'
 import { linkSpedizione } from '../lib/whatsapp'
 
@@ -36,9 +36,10 @@ export function PannelloSpedizione({ ordine, indirizzo }: Props) {
       const esito = puoCambiareStato(ordine, 'spedito')
       if (!esito.ok) return setErrore(esito.motivo)
       setErrore('')
-      await aggiornaOrdine(ordine.id, { stato: 'spedito', ...datiCorriere, dataSpedizione: ordine.dataSpedizione ?? oggiISO() })
-    } catch {
-      setErrore(ERRORE)
+      // in transazione: se nel frattempo l'ordine è passato al banco, non si segna spedito
+      await cambiaStatoOrdine(ordine.id, 'spedito', { extra: { ...datiCorriere, dataSpedizione: ordine.dataSpedizione ?? oggiISO() } })
+    } catch (err) {
+      setErrore(err instanceof ErroreRegola ? err.message : ERRORE)
     }
   }
 

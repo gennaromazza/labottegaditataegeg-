@@ -11,8 +11,8 @@ import { oggiISO } from '../data/util'
 import { formatEuro, haSpedizione, spedizioneCent as spedizioneDi, totaleCent } from '../lib/calcoli'
 import { centInEuroTesto, parseEuro } from '../lib/importi'
 import { ErroreMateriali } from '../lib/ricette'
-import { ErroreRegola, statoIniziale } from '../lib/stati'
-import { CANALI, ETICHETTE_METODO, METODI, type Articolo, type Canale, type Cliente, type MetodoPagamento, type Ordine, type Pagamento } from '../lib/tipi'
+import { ErroreRegola, motivoCambioModalita, statoIniziale } from '../lib/stati'
+import { CANALI, ETICHETTE_METODO, METODI, type Articolo, type Canale, type Cliente, type MetodoPagamento, type Modalita, type Ordine, type Pagamento } from '../lib/tipi'
 
 const ERRORE_SCRITTURA = 'Non sono riuscito a salvare. Controlla la connessione e riprova.'
 
@@ -30,9 +30,12 @@ const righeInModulo = (o: Ordine): RigaForm[] =>
  * Il modulo dell'ordine: senza `iniziale` crea un ordine nuovo, con `iniziale` modifica quello esistente
  * (i pagamenti, lo stato e il numero restano com'erano: si gestiscono nella pagina dell'ordine).
  */
-export default function OrdineForm({ iniziale }: { iniziale?: Ordine }) {
+export default function OrdineForm({ iniziale, modalita = 'online' }: { iniziale?: Ordine; modalita?: Modalita }) {
   const navigate = useNavigate()
   const modifica = iniziale !== undefined
+  const [tipo, setTipo] = useState<Modalita>(iniziale ? (iniziale.modalita ?? 'online') : modalita)
+  const banco = tipo === 'banco'
+  const tipoBloccato = iniziale ? motivoCambioModalita(iniziale.stato) : null
   const [cliente, setCliente] = useState<Cliente | null>(
     iniziale ? { id: iniziale.clienteId, nome: iniziale.clienteNome, ...(iniziale.clienteTelefono ? { telefono: iniziale.clienteTelefono } : {}) } : null,
   )
@@ -61,14 +64,14 @@ export default function OrdineForm({ iniziale }: { iniziale?: Ordine }) {
   }, [clienteDaLink])
 
   const valide = righeDaForm(righe)
-  // vuoto = nessuna riga di spedizione (ritiro a mano); 0 = "spedizione gratuita"
-  const spedizioneCent = spedizione.trim() ? parseEuro(spedizione) : undefined
+  // vuoto = nessuna riga di spedizione; 0 = "spedizione gratuita"; al banco non si spedisce
+  const spedizioneCent = !banco && spedizione.trim() ? parseEuro(spedizione) : undefined
   const totale = (valide ? totaleCent(valide) : 0) + (spedizioneCent ?? 0)
 
   async function salva(e: FormEvent | null, procediComunque = false) {
     e?.preventDefault()
     if (!cliente) return setErrore('Scegli o crea il cliente')
-    if (spedizione.trim() && spedizioneCent === null) return setErrore('Il costo di spedizione non è valido (scrivi per esempio 5,90, oppure 0 se è gratuita)')
+    if (spedizioneCent === null) return setErrore('Il costo di spedizione non è valido (scrivi per esempio 5,90, oppure 0 se è gratuita)')
     if (!valide || valide.length === 0) return setErrore('Aggiungi almeno un prodotto con nome, quantità e prezzo validi')
     let pagamenti: Pagamento[] = []
     if (!modifica && acconto.trim()) {
@@ -89,6 +92,8 @@ export default function OrdineForm({ iniziale }: { iniziale?: Ordine }) {
             clienteNome: cliente.nome,
             ...(cliente.telefono ? { clienteTelefono: cliente.telefono } : {}),
             canale,
+            // solo se cambiato qui: il modulo legge l'ordine una volta e non deve annullare un cambio fatto altrove
+            ...(tipo !== (iniziale.modalita ?? 'online') ? { modalita: tipo } : {}),
             righe: valide,
             ...(consegna ? { dataConsegna: consegna } : {}),
             ...(note.trim() ? { note: note.trim() } : {}),
@@ -104,6 +109,7 @@ export default function OrdineForm({ iniziale }: { iniziale?: Ordine }) {
         clienteNome: cliente.nome,
         ...(cliente.telefono ? { clienteTelefono: cliente.telefono } : {}),
         canale,
+        modalita: tipo,
         righe: valide,
         stato: statoIniziale(pagamenti.reduce((s, p) => s + p.importoCent, 0)),
         ...(consegna ? { dataConsegna: consegna } : {}),
@@ -131,7 +137,10 @@ export default function OrdineForm({ iniziale }: { iniziale?: Ordine }) {
             : [{ testo: 'Ordini', a: '/ordini' }, { testo: 'Nuovo ordine' }]
         }
       />
-      <h1>{iniziale ? `Modifica ordine n. ${iniziale.numero}` : 'Nuovo ordine'}</h1>
+      <h1>{iniziale ? `Modifica ordine n. ${iniziale.numero}` : banco ? 'Nuovo ordine al banco' : 'Nuovo ordine online'}</h1>
+      {!iniziale && (
+        <p><Link to={`/ordini/nuovo${clienteDaLink ? `?cliente=${encodeURIComponent(clienteDaLink)}` : ''}`}>Cambia tipo di ordine</Link></p>
+      )}
       {materialiScalati && !partito && (
         <p className="nota" role="status">I materiali sono già stati scalati dal magazzino: se cambi prodotti o quantità, il magazzino si aggiorna con la differenza.</p>
       )}
@@ -149,6 +158,16 @@ export default function OrdineForm({ iniziale }: { iniziale?: Ordine }) {
           ) : (
             <SelezionaCliente onScelto={setCliente} />
           )}
+          {iniziale && (
+            <>
+              <label htmlFor="tipo">Tipo di ordine</label>
+              <select id="tipo" value={tipo} disabled={tipoBloccato !== null} onChange={(e) => setTipo(e.target.value as Modalita)}>
+                <option value="online">Online (spedizione)</option>
+                <option value="banco">Al banco (consegna a mano)</option>
+              </select>
+              {tipoBloccato && <p className="nota">{tipoBloccato}</p>}
+            </>
+          )}
           <label htmlFor="canale">Canale</label>
           <select id="canale" value={canale} onChange={(e) => setCanale(e.target.value as Canale)}>
             {CANALI.map((c) => <option key={c}>{c}</option>)}
@@ -157,11 +176,11 @@ export default function OrdineForm({ iniziale }: { iniziale?: Ordine }) {
 
         <h2>Prodotti</h2>
         <RigheEditor righe={righe} onChange={setRighe} listino={listino} />
-        <section className="scheda">
+        {!banco && <section className="scheda">
           <label htmlFor="spedizione">Costo di spedizione per il cliente (€, facoltativo)</label>
           <input id="spedizione" inputMode="decimal" value={spedizione} onChange={(e) => setSpedizione(e.target.value)} />
-          <p className="nota">Si somma al totale e compare nel messaggio WhatsApp. Lascia vuoto se non c&apos;è spedizione (ritiro a mano); scrivi 0 per «spedizione gratuita».</p>
-        </section>
+          <p className="nota">Si somma al totale e compare nel messaggio WhatsApp. Lascia vuoto se non vuoi la riga di spedizione; scrivi 0 per «spedizione gratuita».</p>
+        </section>}
         <p>
           Totale{spedizioneCent ? ' (spedizione compresa)' : ''}: <strong data-testid="totale">{formatEuro(totale)}</strong>
         </p>
@@ -181,7 +200,7 @@ export default function OrdineForm({ iniziale }: { iniziale?: Ordine }) {
               </select>
             </>
           )}
-          <label htmlFor="consegna">Data di consegna</label>
+          <label htmlFor="consegna">{banco ? 'Data di ritiro' : 'Data di consegna'}</label>
           <input id="consegna" type="date" value={consegna} onChange={(e) => setConsegna(e.target.value)} />
           <label htmlFor="note">Note</label>
           <textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} />

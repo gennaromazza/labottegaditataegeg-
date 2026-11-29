@@ -3,8 +3,8 @@ import { db } from '../firebase'
 import { ErroreMateriali, deveRipristinare, fabbisogno, pianoModifica, pianoScarico, righeCambiate, vociDaRipristinare, verificaDisponibilita } from '../lib/ricette'
 import { formatEuro, totaleOrdineCent } from '../lib/calcoli'
 import { formatQuantitaComoda } from '../lib/unita'
-import { ErroreRegola, normalizzaStato, rimozionePermessa, statoDopoNuovoPagamento, statoDopoRimozionePagamento } from '../lib/stati'
-import type { Articolo, Canale, Ordine, Pagamento, Riga, ScaricoMagazzino, StatoOrdine } from '../lib/tipi'
+import { ErroreRegola, MOTIVO_BANCO_SPEDITO, eBanco, motivoCambioModalita, normalizzaStato, rimozionePermessa, statoDopoNuovoPagamento, statoDopoRimozionePagamento } from '../lib/stati'
+import type { Articolo, Canale, Modalita, Ordine, Pagamento, Riga, ScaricoMagazzino, StatoOrdine } from '../lib/tipi'
 import { leggiArticoli, scriviMovimento } from './magazzino'
 import { oggiISO, senzaUndefined } from './util'
 
@@ -70,6 +70,7 @@ export async function cambiaStatoOrdine(
     if (!snap.exists()) throw new ErroreRegola('Ordine non trovato: forse è stato eliminato.')
     const ordine = daDoc(snap.id, snap.data())
     const extra = senzaUndefined(opzioni.extra ?? {})
+    if (nuovo === 'spedito' && eBanco(ordine)) throw new ErroreRegola(MOTIVO_BANCO_SPEDITO)
 
     if (nuovo === 'in preparazione' && !ordine.scaricoMagazzino) {
       const prodotti = await leggiArticoli(tx, ordine.righe.flatMap((r) => (r.articoloId ? [r.articoloId] : [])))
@@ -105,10 +106,40 @@ export interface DatiModifica {
   clienteNome: string
   clienteTelefono?: string
   canale: Canale
+  modalita?: Modalita // assente = resta com'è
   righe: Riga[]
   dataConsegna?: string
   note?: string
   costoSpedizioneCent?: number
+}
+
+/** Passando al banco spariscono tutti i dati che riguardano la spedizione. */
+const SENZA_SPEDIZIONE = ['costoSpedizioneCent', 'corriere', 'tracking', 'dataSpedizione'] as const
+
+/** Lancia se il tipo non si può cambiare; `nuovoTotale` è il totale che l'ordine avrebbe dopo il cambio. */
+function controllaCambioModalita(ordine: Ordine, nuovoTotale: number) {
+  const motivo = motivoCambioModalita(ordine.stato)
+  if (motivo) throw new ErroreRegola(motivo)
+  const versato = somma(ordine.pagamenti)
+  if (versato > nuovoTotale) {
+    throw new ErroreRegola(
+      `Hai già incassato ${formatEuro(versato)}, ma il nuovo totale è ${formatEuro(nuovoTotale)}. Restituisci ${formatEuro(versato - nuovoTotale)}, correggi il pagamento e riprova.`,
+    )
+  }
+}
+
+/** Passa un ordine da online a banco o viceversa: numero, stato, prodotti, pagamenti e magazzino non cambiano. */
+export async function cambiaModalitaOrdine(id: string, modalita: Modalita): Promise<void> {
+  const ref = doc(db, 'ordini', id)
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) throw new ErroreRegola('Ordine non trovato: forse è stato eliminato.')
+    const ordine = daDoc(snap.id, snap.data())
+    if (eBanco(ordine) === (modalita === 'banco')) return // già così (per esempio cambiato da un altro telefono)
+    const versoBanco = modalita === 'banco'
+    controllaCambioModalita(ordine, totaleOrdineCent(versoBanco ? { ...ordine, costoSpedizioneCent: undefined } : ordine))
+    tx.update(ref, { modalita, ...(versoBanco ? Object.fromEntries(SENZA_SPEDIZIONE.map((c) => [c, deleteField()])) : {}) })
+  })
 }
 
 /**
@@ -124,6 +155,9 @@ export async function modificaOrdine(id: string, dati: DatiModifica, opzioni: { 
     const snap = await tx.get(ref)
     if (!snap.exists()) throw new ErroreRegola('Ordine non trovato: forse è stato eliminato.')
     const ordine = daDoc(snap.id, snap.data())
+    const modalita: Modalita = dati.modalita ?? ordine.modalita ?? 'online'
+    const cambiaTipo = eBanco(ordine) !== (modalita === 'banco')
+    const costoSpedizioneCent = modalita === 'banco' ? undefined : dati.costoSpedizioneCent
 
     const patch: Record<string, unknown> = {
       clienteId: dati.clienteId,
@@ -133,10 +167,13 @@ export async function modificaOrdine(id: string, dati: DatiModifica, opzioni: { 
       clienteTelefono: dati.clienteTelefono ? dati.clienteTelefono : deleteField(),
       dataConsegna: dati.dataConsegna ? dati.dataConsegna : deleteField(),
       note: dati.note ? dati.note : deleteField(),
-      costoSpedizioneCent: dati.costoSpedizioneCent !== undefined ? dati.costoSpedizioneCent : deleteField(),
+      costoSpedizioneCent: costoSpedizioneCent !== undefined ? costoSpedizioneCent : deleteField(),
+      ...(cambiaTipo ? { modalita } : {}),
+      ...(cambiaTipo && modalita === 'banco' ? Object.fromEntries(SENZA_SPEDIZIONE.map((c) => [c, deleteField()])) : {}),
     }
 
-    const nuovoTotale = totaleOrdineCent({ ...ordine, righe: dati.righe, costoSpedizioneCent: dati.costoSpedizioneCent })
+    const nuovoTotale = totaleOrdineCent({ ...ordine, righe: dati.righe, costoSpedizioneCent })
+    if (cambiaTipo) controllaCambioModalita(ordine, nuovoTotale)
     const versato = somma(ordine.pagamenti)
     if (versato > nuovoTotale) {
       throw new ErroreRegola(`Hai già incassato ${formatEuro(versato)}: il totale dell'ordine non può scendere sotto questa cifra. Togli prima un pagamento.`)
@@ -166,7 +203,13 @@ export async function modificaOrdine(id: string, dati: DatiModifica, opzioni: { 
 
 /** Imposta il costo di spedizione che il cliente paga (0 = gratuita); `null` toglie la riga di spedizione dall'ordine. */
 export async function impostaCostoSpedizione(id: string, cent: number | null): Promise<void> {
-  await updateDoc(doc(db, 'ordini', id), { costoSpedizioneCent: cent === null ? deleteField() : cent })
+  const ref = doc(db, 'ordini', id)
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) throw new ErroreRegola('Ordine non trovato: forse è stato eliminato.')
+    if (cent !== null && eBanco(daDoc(snap.id, snap.data()))) throw new ErroreRegola('Un ordine al banco non ha spedizione: passalo prima a spedizione.')
+    tx.update(ref, { costoSpedizioneCent: cent === null ? deleteField() : cent })
+  })
 }
 
 /** Read-modify-write in transazione, così due acconti uguali non si fondono e nessuno si perde. */
@@ -199,7 +242,7 @@ export async function rimuoviPagamento(id: string, pagamento: Pagamento): Promis
     )
     if (posizione < 0) return // già rimosso da un altro utente
     const rimasti = attuali.filter((_, i) => i !== posizione)
-    const permesso = rimozionePermessa(String(snap.data()?.stato ?? ''), somma(rimasti))
+    const permesso = rimozionePermessa(String(snap.data()?.stato ?? ''), somma(rimasti), snap.data()?.modalita as Modalita | undefined)
     if (!permesso.ok) throw new ErroreRegola(permesso.motivo)
     const stato = statoDopoRimozionePagamento(String(snap.data()?.stato ?? ''), somma(rimasti))
     const scarico = snap.data()?.scaricoMagazzino as ScaricoMagazzino | undefined

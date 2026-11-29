@@ -1,8 +1,9 @@
-import { avvisiOrdine, prossimaAzione } from '../lib/stati'
+import { avvisiOrdine, eBanco, prossimaAzione } from '../lib/stati'
 import type { Ordine, Spedizione } from '../lib/tipi'
 import { AvvisoMateriali, useCambioStato } from './CambioStato'
 import { MaterialiOrdine } from './MaterialiOrdine'
 import { NotePreparazione } from './NotePreparazione'
+import { PannelloRitiro } from './PannelloRitiro'
 import { PannelloSpedizione } from './PannelloSpedizione'
 
 interface Props {
@@ -16,7 +17,8 @@ export function AvanzamentoOrdine({ ordine, indirizzo }: Props) {
   const azione = prossimaAzione(ordine)
   const avvisi = avvisiOrdine(ordine)
   const inLavorazione = ordine.stato === 'confermato' || ordine.stato === 'in preparazione' || ordine.stato === 'pronto'
-  const conSpedizione = ordine.stato === 'pronto' || ordine.stato === 'spedito'
+  const banco = eBanco(ordine)
+  const conSpedizione = !banco && (ordine.stato === 'pronto' || ordine.stato === 'spedito')
 
   return (
     <div>
@@ -25,7 +27,9 @@ export function AvanzamentoOrdine({ ordine, indirizzo }: Props) {
       <AvvisoMateriali avviso={avviso} onProcedi={() => void procediComunque()} onFerma={ferma} occupato={occupato} />
       {(inLavorazione || ordine.notePreparazione) && <NotePreparazione key={`n-${ordine.id}`} ordine={ordine} />}
       {conSpedizione && <PannelloSpedizione key={`s-${ordine.id}`} ordine={ordine} indirizzo={indirizzo} />}
-      {azione && ordine.stato !== 'pronto' && (
+      {banco && ordine.stato === 'pronto' && <PannelloRitiro ordine={ordine} />}
+      {/* per un online pronto il passo è nel pannello spedizione, insieme al corriere */}
+      {azione && azione.stato !== 'spedito' && (
         <p><button type="button" disabled={occupato} onClick={() => void cambia(azione.stato)}>{azione.etichetta}</button></p>
       )}
       {errore && <p className="errore" role="alert">{errore}</p>}

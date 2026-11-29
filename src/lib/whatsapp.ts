@@ -1,4 +1,5 @@
 import { formatData, formatEuro, haSpedizione, residuoCent, spedizioneCent, totaleOrdineCent, versatoCent } from './calcoli'
+import { eBanco } from './stati'
 import type { Ordine, Spedizione } from './tipi'
 
 export function normalizzaTelefono(raw: string, prefisso = '39'): string | null {
@@ -35,13 +36,14 @@ export function messaggioOrdine(o: Ordine): string {
     `Ciao ${o.clienteNome}! Ecco il riepilogo del tuo ordine – Tratti di Bottega`,
     '',
     ...righe,
+    ...(eBanco(o) ? ['Ritiro al banco'] : []),
     ...(haSpedizione(o) ? [spedizioneCent(o) > 0 ? `Spedizione: ${formatEuro(spedizioneCent(o))}` : 'Spedizione gratuita'] : []),
     '',
     `Totale${spedizioneCent(o) > 0 ? ' (spedizione compresa)' : ''}: ${formatEuro(totaleOrdineCent(o))}`,
     `Versato: ${formatEuro(versatoCent(o))}`,
     rigaResiduo(o),
   ]
-  if (o.dataConsegna) parti.push(`Consegna prevista: ${formatData(o.dataConsegna)}`)
+  if (o.dataConsegna) parti.push(`${eBanco(o) ? 'Ritiro previsto' : 'Consegna prevista'}: ${formatData(o.dataConsegna)}`)
   parti.push('', 'Grazie! 🧡')
   return parti.join('\n')
 }
@@ -77,6 +79,22 @@ export function linkSpedizione(o: Ordine, indirizzo?: Spedizione): string | null
   const numero = o.clienteTelefono ? normalizzaTelefono(o.clienteTelefono) : null
   if (!numero) return null
   return `https://wa.me/${numero}?text=${encodeURIComponent(messaggioSpedizione(o, indirizzo))}`
+}
+
+/** Avviso al cliente quando un ordine al banco è pronto. */
+export function messaggioPronto(o: Ordine): string {
+  const prodotti = o.righe.map((r) => `• ${r.quantita} × ${r.descrizione}${r.testoPersonalizzato ? ` (${r.testoPersonalizzato})` : ''}`)
+  const parti = [`Ciao ${o.clienteNome}! 🎁`, 'Il tuo ordine è pronto: puoi passare a ritirarlo.', '', ...prodotti]
+  const residuo = residuoCent(o)
+  if (residuo > 0) parti.push('', `Da saldare al ritiro: ${formatEuro(residuo)}`)
+  parti.push('', 'Grazie di cuore per aver scelto Tratti di Bottega! 🧡')
+  return parti.join('\n')
+}
+
+export function linkPronto(o: Ordine): string | null {
+  const numero = o.clienteTelefono ? normalizzaTelefono(o.clienteTelefono) : null
+  if (!numero) return null
+  return `https://wa.me/${numero}?text=${encodeURIComponent(messaggioPronto(o))}`
 }
 
 export function linkWhatsApp(o: Ordine): string | null {

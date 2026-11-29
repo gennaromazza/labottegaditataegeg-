@@ -28,6 +28,9 @@ input, select, textarea {
   width: 100%; min-height: 44px; padding: .5rem .75rem; font-size: 1rem;
   border: 1px solid var(--bordo); border-radius: 10px; background: #fff; color: var(--testo);
 }
+/* le caselle da spuntare non si allargano come i campi di testo */
+input[type="checkbox"] { width: 1.35rem; height: 1.35rem; min-height: 0; padding: 0; margin: 0 .4rem 0 0; vertical-align: middle; accent-color: var(--arancio); }
+fieldset { border: 1px solid var(--bordo); border-radius: 10px; margin: .75rem 0; min-width: 0; }
 label { display: block; font-weight: 600; margin: .75rem 0 .25rem; }
 .scheda { background: var(--carta); border: 1px solid var(--bordo); border-radius: 14px; padding: 1rem; margin-bottom: .75rem; }
 .pagina { max-width: 960px; margin: 0 auto; padding: 1rem 1rem 6rem; }

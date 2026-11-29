@@ -63,7 +63,7 @@ const ICONE: Record<string, ReactNode> = {
 // "solo" decide dove compare la voce: sul telefono la barra ha 5 voci e "Altro" raccoglie il resto; su PC si vede tutto.
 const VOCI: { a: string; t: string; i: string; solo?: 'desktop' | 'mobile'; figlie?: string[] }[] = [
   { a: '/ordini', t: 'Ordini', i: 'ordini' },
-  { a: '/spedizioni', t: 'Spedizioni', i: 'spedizioni' },
+  { a: '/spedizioni', t: 'Spedizioni', i: 'spedizioni', figlie: ['/spediamo'] },
   { a: '/clienti', t: 'Clienti', i: 'clienti' },
   { a: '/incassi', t: 'Incassi', i: 'incassi' },
   { a: '/spese', t: 'Spese', i: 'spese', solo: 'desktop' },

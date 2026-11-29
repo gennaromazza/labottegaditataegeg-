@@ -4,6 +4,7 @@ import { AvvisoMateriali, useCambioStato } from './CambioStato'
 import { MaterialiOrdine } from './MaterialiOrdine'
 import { NotePreparazione } from './NotePreparazione'
 import { PannelloSpedizione } from './PannelloSpedizione'
+import { SpediamoOrdine } from './SpediamoOrdine'
 
 interface Props {
   ordine: Ordine
@@ -24,6 +25,7 @@ export function AvanzamentoOrdine({ ordine, indirizzo }: Props) {
       <MaterialiOrdine ordine={ordine} />
       <AvvisoMateriali avviso={avviso} onProcedi={() => void procediComunque()} onFerma={ferma} occupato={occupato} />
       {(inLavorazione || ordine.notePreparazione) && <NotePreparazione key={`n-${ordine.id}`} ordine={ordine} />}
+      {(conSpedizione || ordine.spediamo) && <SpediamoOrdine key={`sd-${ordine.id}`} ordine={ordine} indirizzo={indirizzo} />}
       {conSpedizione && <PannelloSpedizione key={`s-${ordine.id}`} ordine={ordine} indirizzo={indirizzo} />}
       {azione && ordine.stato !== 'pronto' && (
         <p><button type="button" disabled={occupato} onClick={() => void cambia(azione.stato)}>{azione.etichetta}</button></p>

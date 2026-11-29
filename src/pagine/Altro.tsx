@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 
 const VOCI = [
+  { a: '/spediamo', t: 'Spediamo.it', d: 'Le spedizioni con il corriere: etichette, tracciamento, collegamento' },
   { a: '/spese', t: 'Spese', d: 'Registra le spese e vedi quanto spendi, spedizioni comprese' },
   { a: '/magazzino', t: 'Magazzino', d: 'Materiali e prodotti, con quanto ne resta' },
   { a: '/account', t: 'Account', d: 'Cambia la tua password' },

@@ -13,6 +13,7 @@ import Incassi from './pagine/Incassi'
 import Spese from './pagine/Spese'
 import Account from './pagine/Account'
 import Spedizioni from './pagine/Spedizioni'
+import Spediamo from './pagine/Spediamo'
 import Altro from './pagine/Altro'
 import Magazzino from './pagine/Magazzino'
 
@@ -33,6 +34,7 @@ export default function App() {
             <Route path="/spese" element={<Spese />} />
             <Route path="/account" element={<Account />} />
             <Route path="/spedizioni" element={<Spedizioni />} />
+            <Route path="/spediamo" element={<Spediamo />} />
             <Route path="/altro" element={<Altro />} />
             <Route path="/magazzino" element={<Magazzino />} />
             <Route path="/listino" element={<Navigate to="/magazzino" replace />} />

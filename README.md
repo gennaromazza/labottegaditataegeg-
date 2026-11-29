@@ -37,6 +37,27 @@ Solo gli account email/password creati da noi, e solo le email elencate in `fire
 
 `npm run test:rules` usa l'emulatore Firestore, che richiede **Java** installato.
 
+## Spediamo.it
+
+Le spedizioni con il corriere si creano e si seguono dall'app (API `https://api.spediamo.it/v1`, chiamata direttamente dal browser).
+
+**Primo collegamento** (una volta sola): su spediamo.it, *Impostazioni → API key*, creare la chiave; nell'app aprire **Spediamo.it** (da Spedizioni, o da Altro sul telefono), incollarla e premere **Salva e prova**. La chiave sta in Firestore (`meta/spediamo`), leggibile solo dagli account autorizzati: non va mai scritta nel codice, in `.env` con prefisso `VITE_` o in Git.
+
+**Uso**
+
+1. Ordine *Pronto da spedire* → **Crea spedizione con Spediamo**: destinatario già compilato dal cliente, pacco, ritiro, contrassegno, assicurazione.
+2. Nasce una **bozza** con il prezzo: si può modificare o eliminare.
+3. **Paga su Spediamo.it**: il pagamento non è disponibile nell'API e si fa solo sul sito.
+4. Tornando nell'app la spedizione si aggiorna: corriere e codice entrano nell'ordine (e nel messaggio WhatsApp), si scarica l'**etichetta PDF**, si segue il **tracciamento**, si registra il costo nelle Spese.
+
+La pagina **Spediamo.it** mostra tutte le spedizioni dell'account, anche quelle create sul sito, che si possono collegare a un ordine. Bozze con opzioni che l'app non gestisce (estero, buste, valigie, pallet, punti di ritiro) si modificano sul sito.
+
+Prova dal vivo (crea bozze finte e le elimina, non paga niente):
+
+```powershell
+$env:SPEDIAMO_API_KEY = Read-Host "Chiave Spediamo"; npm run test:spediamo; Remove-Item Env:SPEDIAMO_API_KEY
+```
+
 ## Costo di spedizione per il cliente
 
 - Nel modulo ordine il campo **Costo di spedizione per il cliente** (facoltativo) si somma al totale. **Vuoto** = nessuna riga di spedizione (ritiro a mano, ordini vecchi); **0** = «spedizione gratuita».

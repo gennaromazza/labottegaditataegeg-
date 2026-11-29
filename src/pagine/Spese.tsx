@@ -10,9 +10,17 @@ import { CATEGORIE_SPESA, type CategoriaSpesa, type Ordine, type Spesa } from '.
 
 const ERRORE = 'Non sono riuscito a salvare. Controlla la connessione e riprova.'
 
-function FormSpesa({ descrizioneIniziale, categoriaIniziale }: { descrizioneIniziale: string; categoriaIniziale: CategoriaSpesa }) {
+function FormSpesa({
+  descrizioneIniziale,
+  categoriaIniziale,
+  importoIniziale,
+}: {
+  descrizioneIniziale: string
+  categoriaIniziale: CategoriaSpesa
+  importoIniziale: string
+}) {
   const [descrizione, setDescrizione] = useState(descrizioneIniziale)
-  const [importo, setImporto] = useState('')
+  const [importo, setImporto] = useState(importoIniziale)
   const [data, setData] = useState(oggiISO())
   const [categoria, setCategoria] = useState<CategoriaSpesa>(categoriaIniziale)
   const [note, setNote] = useState('')
@@ -77,6 +85,8 @@ export default function Spese() {
   const categoriaParam = params.get('categoria') ?? ''
   const categoriaDaLink = (CATEGORIE_SPESA as string[]).includes(categoriaParam) ? (categoriaParam as CategoriaSpesa) : 'Materiali'
   const descrizioneDaLink = (params.get('descrizione') ?? '').slice(0, 120)
+  const importoParam = params.get('importo') ?? ''
+  const importoDaLink = parseEuro(importoParam) ? importoParam : ''
 
   useEffect(() => ascoltaSpese(setSpese), [])
 
@@ -121,7 +131,7 @@ export default function Spese() {
       </section>
       <section className="scheda"><h2>Per categoria</h2><Barre voci={spesePerCategoria(spese, da, a)} vuoto="Nessuna spesa nel periodo." /></section>
 
-      <FormSpesa descrizioneIniziale={descrizioneDaLink} categoriaIniziale={categoriaDaLink} />
+      <FormSpesa descrizioneIniziale={descrizioneDaLink} categoriaIniziale={categoriaDaLink} importoIniziale={importoDaLink} />
       <p><Link to="/incassi">Vedi incassi e utile</Link></p>
 
       <h2>Elenco{categoria ? ` · ${categoria}` : ''}</h2>

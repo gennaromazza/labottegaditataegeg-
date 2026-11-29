@@ -183,6 +183,7 @@ export function VistaSpedizioni({ ordini, clienti }: { ordini: Ordine[]; clienti
       <p className="no-stampa">
         Ogni ordine segue questi passi: acconto → conferma → preparazione → pronto → spedito (con avviso WhatsApp al cliente) → consegnato.
       </p>
+      <p className="no-stampa"><Link to="/spediamo">Spediamo.it: tutte le spedizioni con il corriere</Link></p>
 
       <div className="linguette no-stampa" role="group" aria-label="Cosa vuoi vedere">
         {VISTE.map((v) => (

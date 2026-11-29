@@ -20,6 +20,13 @@ const h = vi.hoisted(() => ({
   articoli: [] as unknown[],
 }))
 
+// il pannello di Spediamo legge la sua configurazione: qui non è collegato
+vi.mock('../data/spediamo', () => ({
+  ascoltaConfigSpediamo: (cb: (c: object) => void) => {
+    cb({})
+    return () => {}
+  },
+}))
 vi.mock('../data/magazzino', () => ({
   ascoltaArticoli: (cb: (a: unknown[]) => void) => {
     cb(h.articoli)

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import Spese from './Spese'
@@ -41,6 +41,14 @@ it('arrivando da una spedizione il modulo è già compilato', () => {
   apri('/spese?categoria=Spedizioni&descrizione=Spedizione%20ordine%20n.%207')
   expect(screen.getByLabelText('Cosa hai pagato')).toHaveValue('Spedizione ordine n. 7')
   expect(screen.getByLabelText('Categoria', { selector: '#sp-cat' })).toHaveValue('Spedizioni')
+})
+
+it('il costo della spedizione arriva già scritto, e un importo che non si legge si ignora', () => {
+  apri('/spese?categoria=Spedizioni&importo=6%2C78')
+  expect(screen.getByLabelText('Importo (€)')).toHaveValue('6,78')
+  cleanup()
+  apri('/spese?importo=abc')
+  expect(screen.getByLabelText('Importo (€)')).toHaveValue('')
 })
 
 it('una categoria sconosciuta nel link non rompe il modulo', () => {

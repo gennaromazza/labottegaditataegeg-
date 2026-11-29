@@ -22,6 +22,15 @@ export function PannelloSpedizione({ ordine, indirizzo }: Props) {
   const [salvato, setSalvato] = useState(false)
   const spedito = ordine.stato === 'spedito'
 
+  // corriere e codice possono arrivare dopo (da Spediamo o da un altro computer): il modulo li segue,
+  // altrimenti salvando si riscriverebbero quelli vecchi
+  const [visti, setVisti] = useState({ corriere: ordine.corriere, tracking: ordine.tracking })
+  if (visti.corriere !== ordine.corriere || visti.tracking !== ordine.tracking) {
+    setVisti({ corriere: ordine.corriere, tracking: ordine.tracking })
+    if (visti.corriere !== ordine.corriere) setCorriere(ordine.corriere ?? '')
+    if (visti.tracking !== ordine.tracking) setTracking(ordine.tracking ?? '')
+  }
+
   async function salva(e: FormEvent) {
     e.preventDefault()
     setSalvato(false)

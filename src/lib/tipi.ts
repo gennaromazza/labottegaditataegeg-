@@ -117,6 +117,19 @@ export interface Pagamento {
   metodo?: MetodoPagamento
 }
 
+/** Riassunto della spedizione creata su Spediamo.it; i dettagli si leggono dall'API. */
+export interface SpedizioneSpediamo {
+  id: string
+  stato: string // stato di Spediamo: DRAFT, BOOKED, ..., DELIVERED
+  codice?: string
+  corriere?: string
+  tracking?: string
+  totaleCent?: number
+  riferimento?: string // "ORD-<numero>-xxxx": serve a ritrovarla se cambia l'identificativo
+  etichetta?: boolean // la lettera di vettura si può scaricare
+  aggiornataIl: string // YYYY-MM-DD
+}
+
 export interface Ordine {
   id: string
   numero: number
@@ -129,6 +142,7 @@ export interface Ordine {
   notePreparazione?: string
   corriere?: string
   tracking?: string
+  spediamo?: SpedizioneSpediamo // la spedizione creata su Spediamo.it
   dataSpedizione?: string // YYYY-MM-DD
   scaricoMagazzino?: ScaricoMagazzino // presente se i materiali sono già stati scalati
   dataConsegna?: string

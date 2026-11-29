@@ -2,12 +2,19 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { ArticoliProvider } from '../componenti/ArticoliContext'
-import Spedizioni from './Spedizioni'
+import Spedizioni, { VistaSpedizioni } from './Spedizioni'
 import { ordineDiProva } from '../lib/fixture'
 import type { Cliente, Ordine } from '../lib/tipi'
 
 const h = vi.hoisted(() => ({ ordini: [] as Ordine[], clienti: [] as Cliente[], aggiorna: vi.fn(), cambia: vi.fn(), articoli: [] as unknown[] }))
 
+// il pannello di Spediamo legge la sua configurazione: qui non è collegato
+vi.mock('../data/spediamo', () => ({
+  ascoltaConfigSpediamo: (cb: (c: object) => void) => {
+    cb({})
+    return () => {}
+  },
+}))
 vi.mock('../data/ordini', () => ({
   ascoltaOrdini: (cb: (o: Ordine[]) => void) => {
     cb(h.ordini)
@@ -193,6 +200,22 @@ describe('Spediti', () => {
     await userEvent.type(tracking, 'NUOVO1')
     await userEvent.click(screen.getByRole('button', { name: 'Aggiorna i dati' }))
     expect(h.aggiorna).toHaveBeenCalledWith('o4', { corriere: 'GLS', tracking: 'NUOVO1' })
+  })
+
+  it('se corriere e codice arrivano dopo (da Spediamo), il modulo li mostra e salvando non li cancella', async () => {
+    // stessa vista ridisegnata con dati nuovi, come quando Firestore avvisa di una modifica
+    const albero = (ordini: Ordine[]) => (
+      <MemoryRouter initialEntries={['/spedizioni?vista=spediti']}>
+        <VistaSpedizioni ordini={ordini} clienti={h.clienti} />
+      </MemoryRouter>
+    )
+    const base = ordineDiProva({ id: 'o4', numero: 4, stato: 'spedito', pagamenti: pag })
+    const vista = render(albero([base]))
+    expect(screen.getByLabelText('Codice di tracciamento (facoltativo)')).toHaveValue('')
+    vista.rerender(albero([{ ...base, corriere: 'Poste Italiane', tracking: 'PT99' }]))
+    expect(screen.getByLabelText('Codice di tracciamento (facoltativo)')).toHaveValue('PT99')
+    await userEvent.click(screen.getByRole('button', { name: 'Aggiorna i dati' }))
+    expect(h.aggiorna).toHaveBeenCalledWith('o4', { corriere: 'Poste Italiane', tracking: 'PT99' })
   })
 
   it('si segna consegnato', async () => {

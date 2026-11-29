@@ -145,7 +145,10 @@ export default function OrdineDettaglio() {
       versato > 0
         ? `Eliminare l'ordine n. ${ordine!.numero}? Ha pagamenti per ${formatEuro(versato)}: spariranno anche dagli incassi. Non si può annullare. Se il cliente ha rinunciato, di solito basta mettere lo stato "annullato".`
         : `Eliminare l'ordine n. ${ordine!.numero}? Non si può annullare.`
-    if (!window.confirm(testo)) return
+    const spedizione = ordine!.spediamo
+      ? ' Su Spediamo resta la sua spedizione: eliminala o annullala prima, dal riquadro «Spediamo.it».'
+      : ''
+    if (!window.confirm(testo + spedizione)) return
     void esegui(async () => {
       await eliminaOrdine(ordine!.id)
       navigate('/ordini')

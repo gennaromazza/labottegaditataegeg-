@@ -9,7 +9,7 @@ import { Sezione } from '../componenti/Sezione'
 import { ascoltaClienti } from '../data/clienti'
 import { ascoltaOrdini } from '../data/ordini'
 import { formatData } from '../lib/calcoli'
-import { prossimaAzione } from '../lib/stati'
+import { eBanco, prossimaAzione } from '../lib/stati'
 import type { Cliente, Ordine, StatoOrdine } from '../lib/tipi'
 import { testoIndirizzo } from '../lib/whatsapp'
 
@@ -40,20 +40,25 @@ function SchedaSpedizione({ ordine: o, cliente, apertaDiDefault }: { ordine: Ord
   const [aperta, setAperta] = useState(apertaDiDefault)
   // nome e telefono dell'ordine sono copie: vale la scheda cliente, se c'è
   const vivo: Ordine = { ...o, clienteNome: cliente?.nome || o.clienteNome, clienteTelefono: cliente?.telefono || o.clienteTelefono }
-  const indirizzo = cliente?.spedizione
+  const banco = eBanco(o)
+  const indirizzo = banco ? undefined : cliente?.spedizione
   const pannello = `scheda-sped-${o.id}`
   return (
     <article className="scheda" aria-label={`Ordine ${o.numero}`}>
       <div className="riga">
         <strong>n. {o.numero} · {vivo.clienteNome}</strong>
-        <BadgeStato stato={o.stato} />
+        <span>
+          {banco && <span className="badge banco">🏪 Banco</span>} <BadgeStato stato={o.stato} modalita={o.modalita} />
+        </span>
       </div>
       <div className="riga">
-        <span>{o.dataConsegna ? `Consegna entro ${formatData(o.dataConsegna)}` : 'Nessuna data di consegna'}</span>
+        <span>{o.dataConsegna ? `${banco ? 'Ritiro' : 'Consegna'} entro ${formatData(o.dataConsegna)}` : `Nessuna data di ${banco ? 'ritiro' : 'consegna'}`}</span>
         <BadgePagamento ordine={o} />
       </div>
       <p>
-        {indirizzo ? (
+        {banco ? (
+          <>Consegna a mano al banco</>
+        ) : indirizzo ? (
           <>Spedire a: <strong>{testoIndirizzo(indirizzo)}</strong></>
         ) : (
           <>Indirizzo mancante. <Link to={`/clienti/${o.clienteId}?apri=spedizione`}>Aggiungilo nella scheda cliente</Link></>
@@ -154,7 +159,8 @@ export function VistaSpedizioni({ ordini, clienti }: { ordini: Ordine[]; clienti
   const gruppi: { titolo: string; ordini: Ordine[] }[] =
     vista === 'da-lavorare'
       ? [
-          { titolo: 'Pronti da spedire', ordini: pronti },
+          { titolo: 'Pronti da spedire', ordini: pronti.filter((o) => !eBanco(o)) },
+          { titolo: 'Al banco: pronti per il ritiro', ordini: pronti.filter(eBanco) },
           { titolo: 'In preparazione', ordini: inPreparazione },
           { titolo: 'Da preparare (acconto ricevuto)', ordini: daPreparare },
         ]
@@ -181,7 +187,7 @@ export function VistaSpedizioni({ ordini, clienti }: { ordini: Ordine[]; clienti
         <button type="button" className="secondario" onClick={() => window.print()}>Stampa</button>
       </div>
       <p className="no-stampa">
-        Ogni ordine segue questi passi: acconto → conferma → preparazione → pronto → spedito (con avviso WhatsApp al cliente) → consegnato.
+        Ogni ordine segue questi passi: acconto → conferma → preparazione → pronto → spedito (con avviso WhatsApp al cliente) → consegnato. Al banco si salta la spedizione: pronto → consegnato a mano.
       </p>
 
       <div className="linguette no-stampa" role="group" aria-label="Cosa vuoi vedere">

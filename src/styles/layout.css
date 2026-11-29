@@ -91,6 +91,9 @@ a.bottone { display: inline-block; text-decoration: none; text-align: center; li
 .avviso { background: #fff1d6; border: 1px solid #f0c36d; border-radius: 10px; padding: .6rem .8rem; font-weight: 600; }
 .badge.info { background: #e3ecf7; color: #2b5a8a; }
 .badge.spento { background: #e8e4de; color: #6f5f50; }
+/* tipo di ordine: il banco si riconosce a colpo d'occhio */
+.badge.banco { background: #ece2f4; color: #5b3280; }
+.badge.online { background: transparent; border: 1px solid var(--bordo); }
 a.bottone.secondario-link { background: transparent; color: var(--arancio); border: 2px solid var(--arancio); line-height: 24px; }
 /* schede a scelta (come linguette) */
 .linguette { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }

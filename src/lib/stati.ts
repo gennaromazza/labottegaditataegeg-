@@ -1,5 +1,23 @@
 import { versatoCent } from './calcoli'
-import { STATI, type Ordine, type StatoOrdine } from './tipi'
+import { ETICHETTE_STATO, STATI, type Modalita, type Ordine, type StatoOrdine } from './tipi'
+
+export const eBanco = (o: { modalita?: Modalita }): boolean => o.modalita === 'banco'
+
+const ETICHETTE_BANCO: Partial<Record<StatoOrdine, string>> = { pronto: 'Pronto per il ritiro', consegnato: 'Consegnato a mano' }
+
+/** Il nome dello stato cambia fra spedizione e consegna a mano. */
+export function etichettaStato(stato: StatoOrdine, o: { modalita?: Modalita }): string {
+  return (eBanco(o) ? ETICHETTE_BANCO[stato] : undefined) ?? ETICHETTE_STATO[stato]
+}
+
+export const MOTIVO_BANCO_SPEDITO = 'Un ordine al banco non si spedisce: si consegna a mano. Se va spedito, passalo prima a spedizione.'
+
+/** Perché il tipo (online/banco) non si può più cambiare; null = si può. */
+export function motivoCambioModalita(stato: StatoOrdine): string | null {
+  if (stato === 'spedito' || stato === 'consegnato') return 'La merce è già uscita: il tipo di ordine non si cambia più.'
+  if (stato === 'annullato') return 'L\'ordine è annullato: riattivalo prima di cambiare il tipo.'
+  return null
+}
 
 /** Stati che richiedono almeno un acconto: senza, l'ordine non procede. */
 const RICHIEDONO_ACCONTO = new Set<StatoOrdine>(['confermato', 'in preparazione', 'pronto', 'spedito', 'consegnato'])
@@ -45,14 +63,13 @@ export function statoDopoRimozionePagamento(statoAttuale: string, versatoRimasto
 export class ErroreRegola extends Error {}
 
 /** L'unico pagamento di un ordine già partito non si toglie: sarebbe un ordine spedito senza acconto. */
-export function rimozionePermessa(statoAttuale: string, versatoRimasto: number): { ok: true } | { ok: false; motivo: string } {
+export function rimozionePermessa(statoAttuale: string, versatoRimasto: number, modalita?: Modalita): { ok: true } | { ok: false; motivo: string } {
   if (versatoRimasto > 0) return { ok: true }
   const stato = normalizzaStato(statoAttuale, versatoRimasto)
   if (stato === 'spedito' || stato === 'consegnato') {
     return {
       ok: false,
-      motivo:
-        'Questo è l\'unico pagamento e l\'ordine è già partito, quindi non si può togliere. Se è stato un errore, segna prima l\'ordine come "Annullato".',
+      motivo: `Questo è l'unico pagamento e l'ordine è già ${modalita === 'banco' ? 'consegnato a mano' : 'partito'}, quindi non si può togliere. Se è stato un errore, segna prima l'ordine come "Annullato".`,
     }
   }
   return { ok: true }
@@ -63,6 +80,7 @@ export type EsitoCambio = { ok: true } | { ok: false; motivo: string }
 export const MOTIVO_ATTESA_AUTOMATICA = 'Lo stato "In attesa di acconto" è automatico: finché c\'è un acconto registrato l\'ordine non resta in attesa.'
 
 export function puoCambiareStato(o: Ordine, nuovo: StatoOrdine): EsitoCambio {
+  if (nuovo === 'spedito' && eBanco(o)) return { ok: false, motivo: MOTIVO_BANCO_SPEDITO }
   const versato = versatoCent(o)
   if (RICHIEDONO_ACCONTO.has(nuovo) && versato <= 0) return { ok: false, motivo: MOTIVO_ACCONTO }
   // "In attesa" non si sceglie a mano: la decide l'acconto
@@ -72,7 +90,7 @@ export function puoCambiareStato(o: Ordine, nuovo: StatoOrdine): EsitoCambio {
 
 /** Gli stati che si possono scegliere a mano nel menu: "In attesa di acconto" c'è solo se l'ordine è già lì (è automatico). */
 export function statiSceglibili(o: Ordine): StatoOrdine[] {
-  return STATI.filter((s) => s !== 'in attesa acconto' || o.stato === 'in attesa acconto')
+  return STATI.filter((s) => (s !== 'in attesa acconto' || o.stato === 'in attesa acconto') && (s !== 'spedito' || !eBanco(o)))
 }
 
 export interface Azione {
@@ -86,7 +104,7 @@ export function prossimaAzione(o: Ordine): Azione | null {
   const passo: Partial<Record<StatoOrdine, Azione>> = {
     confermato: { stato: 'in preparazione', etichetta: 'Inizia la preparazione' },
     'in preparazione': { stato: 'pronto', etichetta: 'Segna come pronto' },
-    pronto: { stato: 'spedito', etichetta: 'Segna come spedito' },
+    pronto: eBanco(o) ? { stato: 'consegnato', etichetta: 'Segna come consegnato a mano' } : { stato: 'spedito', etichetta: 'Segna come spedito' },
     spedito: { stato: 'consegnato', etichetta: 'Segna come consegnato' },
   }
   const azione = passo[o.stato]

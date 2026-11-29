@@ -121,18 +121,15 @@ describe('Da lavorare', () => {
     await userEvent.type(screen.getByLabelText('Corriere (facoltativo)'), 'GLS')
     await userEvent.type(screen.getByLabelText('Codice di tracciamento (facoltativo)'), 'ZZ99')
     await userEvent.click(screen.getByRole('button', { name: 'Segna come spedito' }))
-    expect(h.aggiorna).toHaveBeenCalledWith('o3', {
-      stato: 'spedito',
-      corriere: 'GLS',
-      tracking: 'ZZ99',
-      dataSpedizione: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    expect(h.cambia).toHaveBeenCalledWith('o3', 'spedito', {
+      extra: { corriere: 'GLS', tracking: 'ZZ99', dataSpedizione: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
     })
   })
 
   it('corriere e tracking sono facoltativi', async () => {
     apri()
     await userEvent.click(screen.getByRole('button', { name: 'Segna come spedito' }))
-    expect(h.aggiorna).toHaveBeenCalledWith('o3', expect.objectContaining({ stato: 'spedito', corriere: '', tracking: '' }))
+    expect(h.cambia).toHaveBeenCalledWith('o3', 'spedito', { extra: expect.objectContaining({ corriere: '', tracking: '' }) })
   })
 
   it('un pronto senza nessun pagamento non si può spedire', async () => {

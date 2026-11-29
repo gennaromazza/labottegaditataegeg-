@@ -25,6 +25,7 @@ import {
   type SpedizioneApi,
 } from '../lib/spediamo'
 import { creaClientSpediamo, ErroreSpediamo, type ClientSpediamo } from '../lib/spediamoApi'
+import { eBanco } from '../lib/stati'
 import type { Ordine, SpedizioneSpediamo } from '../lib/tipi'
 
 /** Il campo della chiave: si salva solo se Spediamo la accetta; quella salvata non si mostra più. */
@@ -287,7 +288,7 @@ function Elenchi({ client, ordini }: { client: ClientSpediamo; ordini: Ordine[] 
 
   const { visibili, resto, mostraAltri } = usePaginazione(righe ?? [], 20, chiesto)
   const ricarica = useCallback(() => setGiro((g) => g + 1), [])
-  const liberi = ordini.filter((o) => !o.spediamo && o.stato !== 'annullato' && o.stato !== 'in attesa acconto').slice(0, 50)
+  const liberi = ordini.filter((o) => !o.spediamo && !eBanco(o) && o.stato !== 'annullato' && o.stato !== 'in attesa acconto').slice(0, 50)
 
   return (
     <section>

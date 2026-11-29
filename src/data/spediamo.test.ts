@@ -38,6 +38,18 @@ it('non crea ordini che non esistono', async () => {
   expect(archivio.has('ordini/manca')).toBe(false)
 })
 
+it('un ordine al banco non riceve spedizioni, né corriere e codice da una già collegata', async () => {
+  inserisci('ordini/o1', { numero: 7, stato: 'pronto', modalita: 'banco', pagamenti: [] })
+  await expect(collegaSpedizione('o1', bozza)).rejects.toThrow('al banco')
+  expect(leggi('ordini/o1')).not.toHaveProperty('spediamo')
+
+  inserisci('ordini/o1', { numero: 7, stato: 'pronto', modalita: 'banco', pagamenti: [], spediamo: bozza })
+  await sincronizzaSpedizione('o1', 's1', { ...bozza, stato: 'BOOKED', corriere: 'PDB', tracking: 'AB123' })
+  expect(leggi('ordini/o1')).toMatchObject({ spediamo: { stato: 'BOOKED' } })
+  expect(leggi('ordini/o1')).not.toHaveProperty('tracking')
+  expect(leggi('ordini/o1')).not.toHaveProperty('corriere')
+})
+
 it('aggiorna il riassunto e copia corriere e tracciamento nell\'ordine quando ci sono', async () => {
   await collegaSpedizione('o1', bozza)
   await sincronizzaSpedizione('o1', 's1', { ...bozza, stato: 'BOOKED', corriere: 'PDB', tracking: 'AB123', etichetta: true })

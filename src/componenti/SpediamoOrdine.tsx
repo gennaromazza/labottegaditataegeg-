@@ -28,6 +28,7 @@ import {
   type SpedizioneApi,
 } from '../lib/spediamo'
 import { ErroreSpediamo, type ClientSpediamo } from '../lib/spediamoApi'
+import { eBanco } from '../lib/stati'
 import type { Ordine, Spedizione, SpedizioneSpediamo } from '../lib/tipi'
 import { ModuloSpedizione } from './ModuloSpedizione'
 import { TracciamentoSpediamo } from './TracciamentoSpediamo'
@@ -247,7 +248,7 @@ export function SpediamoOrdine({ ordine, indirizzo }: Props) {
   }
 
   if (!collegata) {
-    if (ordine.stato === 'annullato' || ordine.stato === 'consegnato') return null
+    if (eBanco(ordine) || ordine.stato === 'annullato' || ordine.stato === 'consegnato') return null
     return (
       <div>
         {avviso}
@@ -271,7 +272,10 @@ export function SpediamoOrdine({ ordine, indirizzo }: Props) {
       {ordine.stato === 'annullato' && (
         <p className="avviso" role="status">L&apos;ordine è annullato ma c&apos;è questa spedizione: {bozza ? 'elimina la bozza.' : 'chiedi l\'annullamento su spediamo.it.'}</p>
       )}
-      {ordine.stato === 'pronto' && IN_VIAGGIO.includes(collegata.stato) && (
+      {eBanco(ordine) && (
+        <p className="avviso" role="status">Questo ordine ora si consegna a mano, ma c&apos;è questa spedizione: {bozza ? 'elimina la bozza.' : 'chiedi l\'annullamento su spediamo.it o scollegala.'}</p>
+      )}
+      {!eBanco(ordine) && ordine.stato === 'pronto' && IN_VIAGGIO.includes(collegata.stato) && (
         <p className="avviso" role="status">Il corriere ha il pacco: segna l&apos;ordine come spedito e avvisa il cliente.</p>
       )}
       {ordine.stato === 'spedito' && collegata.stato === 'DELIVERED' && (

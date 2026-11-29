@@ -269,6 +269,19 @@ describe('ricerca e collegamento fallito', () => {
   })
 })
 
+describe('ordine al banco', () => {
+  it('con una spedizione rimasta lo segnala e non invita a spedire', () => {
+    apri({ modalita: 'banco', spediamo: { ...bozza, stato: 'PICKED_UP' } })
+    expect(screen.getByText(/si consegna a mano/)).toBeInTheDocument()
+    expect(screen.queryByText(/segna l'ordine come spedito/)).not.toBeInTheDocument()
+  })
+
+  it('senza spedizione non propone di crearne una', () => {
+    apri({ modalita: 'banco' })
+    expect(screen.queryByRole('button', { name: /Crea spedizione/ })).not.toBeInTheDocument()
+  })
+})
+
 describe('spedizione pagata', () => {
   const pagata: SpedizioneSpediamo = { ...bozza, stato: 'PICKED_UP', tracking: 'AB123', etichetta: true }
   const pagataApi = {

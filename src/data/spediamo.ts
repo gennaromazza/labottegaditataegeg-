@@ -2,8 +2,8 @@
 import { deleteField, doc, onSnapshot, runTransaction } from 'firebase/firestore'
 import { db } from '../firebase'
 import { nomeCorriere, type Collo } from '../lib/spediamo'
-import { ErroreRegola } from '../lib/stati'
-import type { SpedizioneSpediamo } from '../lib/tipi'
+import { eBanco, ErroreRegola } from '../lib/stati'
+import type { Modalita, SpedizioneSpediamo } from '../lib/tipi'
 import { senzaUndefined } from './util'
 
 /** Documento meta/spediamo: lo leggono solo gli account autorizzati (vedi firestore.rules). */
@@ -31,6 +31,9 @@ export async function collegaSpedizione(ordineId: string, s: SpedizioneSpediamo)
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref)
     if (!snap.exists()) throw new ErroreRegola('Ordine non trovato: forse è stato eliminato.')
+    if (eBanco({ modalita: snap.data()?.modalita as Modalita | undefined })) {
+      throw new ErroreRegola('Un ordine al banco si consegna a mano: passalo prima a spedizione.')
+    }
     if (snap.data()?.spediamo) throw new ErroreRegola('Questo ordine ha già una spedizione su Spediamo.')
     tx.update(ref, { spediamo: senzaUndefined(s) })
   })
@@ -46,9 +49,10 @@ export async function sincronizzaSpedizione(ordineId: string, idAttuale: string,
     const snap = await tx.get(ref)
     const attuale = snap.data()?.spediamo as SpedizioneSpediamo | undefined
     if (attuale?.id !== idAttuale) return
+    const banco = eBanco({ modalita: snap.data()?.modalita as Modalita | undefined })
     tx.update(ref, {
       spediamo: senzaUndefined(s),
-      ...(s.tracking ? { tracking: s.tracking, ...(s.corriere ? { corriere: nomeCorriere(s.corriere) } : {}) } : {}),
+      ...(s.tracking && !banco ? { tracking: s.tracking, ...(s.corriere ? { corriere: nomeCorriere(s.corriere) } : {}) } : {}),
     })
   })
 }

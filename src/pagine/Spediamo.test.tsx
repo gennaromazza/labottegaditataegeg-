@@ -176,6 +176,14 @@ describe('le spedizioni', () => {
     expect(h.sincronizza).toHaveBeenCalledWith('o1', 's2', expect.objectContaining({ id: 's2' }))
   })
 
+  it('gli ordini al banco non si propongono per il collegamento', async () => {
+    h.ordini = [ordineDiProva({ id: 'o1', numero: 7, stato: 'pronto' }), ordineDiProva({ id: 'o2', numero: 8, stato: 'pronto', modalita: 'banco' })]
+    apri()
+    const scheda = await screen.findByRole('article', { name: 'Spedizione per Anna Rossi' })
+    expect(within(scheda).getByRole('option', { name: /n\. 7/ })).toBeInTheDocument()
+    expect(within(scheda).queryByRole('option', { name: /n\. 8/ })).not.toBeInTheDocument()
+  })
+
   it('eliminando una bozza collegata la toglie anche dall\'ordine', async () => {
     const conferma = vi.spyOn(window, 'confirm').mockReturnValue(true)
     h.ordini = [ordineDiProva({ id: 'o1', numero: 7, spediamo: { id: 's1', stato: 'DRAFT', aggiornataIl: '2026-11-29' } })]

@@ -161,7 +161,8 @@ export default function OrdineDettaglio() {
     const testo = banco
       ? `Passare l'ordine n. ${o.numero} a spedizione? Potrai aggiungere il costo di spedizione e controllare l'indirizzo.`
       : `Passare l'ordine n. ${o.numero} al ritiro al banco? Costo di spedizione, corriere e tracciamento vengono tolti.`
-    if (!window.confirm(testo)) return
+    const rimasta = !banco && o.spediamo ? ' La spedizione su Spediamo resta: eliminala o annullala dal riquadro «Spediamo.it».' : ''
+    if (!window.confirm(testo + rimasta)) return
     void esegui(() => cambiaModalitaOrdine(o.id, banco ? 'online' : 'banco'))
   }
 

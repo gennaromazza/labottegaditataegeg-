@@ -95,6 +95,28 @@ describe('creazione', () => {
     expect(h.collega).toHaveBeenCalledWith('o1', expect.objectContaining({ id: 's1', stato: 'DRAFT', totaleCent: 678 }))
   })
 
+  it('si può scegliere di portarlo noi in un punto Poste: niente data di ritiro, punto qualsiasi', async () => {
+    apri()
+    await tocca('Crea spedizione con Spediamo')
+    expect(await screen.findByRole('radio', { name: /corriere passa a ritirarlo/ })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: /portiamo noi/ }))
+    expect(screen.queryByLabelText('Data del ritiro')).not.toBeInTheDocument()
+    expect(screen.getByText(/Un solo collo/)).toBeInTheDocument()
+
+    await tocca('Crea la bozza e vedi il prezzo')
+    await waitFor(() => expect(h.collega).toHaveBeenCalled())
+    expect(h.client.crea.mock.calls[0][0]).toMatchObject({ senderServicePointId: '1', senderId: '5', senderName: 'Bottega' })
+  })
+
+  it('se l\'account non ha i punti attivi non propone la scelta', async () => {
+    h.client.impostazioni.mockResolvedValue({ pickupDate: { value: '2026-12-01' }, preferredSenderId: 5, pickupPointsEnabled: false })
+    apri()
+    await tocca('Crea spedizione con Spediamo')
+    await screen.findByLabelText('Nome del destinatario')
+    expect(screen.queryByRole('radio', { name: /portiamo noi/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Data del ritiro')).toBeInTheDocument()
+  })
+
   it('con dati mancanti non chiama Spediamo e dice cosa manca', async () => {
     apri({}, null)
     await tocca('Crea spedizione con Spediamo')
@@ -314,6 +336,19 @@ describe('spedizione pagata', () => {
   it('con il pacco in viaggio e l\'ordine ancora pronto, ricorda di segnarlo spedito', () => {
     apri({ spediamo: pagata })
     expect(screen.getByText(/segna l'ordine come spedito/)).toBeInTheDocument()
+  })
+
+  it('pagata e da portare al punto: ricorda di portarla in posta con l\'etichetta', () => {
+    h.client.leggi.mockResolvedValue({ ...pagataApi, status: 'BOOKED', senderServicePointId: 1 })
+    apri({ spediamo: { ...pagata, stato: 'BOOKED', alPunto: true } })
+    expect(screen.getByText(/porta il pacco in un Ufficio Postale o Punto Poste/)).toBeInTheDocument()
+  })
+
+  it('se sul sito il punto è stato tolto, l\'ordine non lo ricorda più', async () => {
+    h.client.leggi.mockResolvedValue({ ...bozzaApi, senderServicePointId: null })
+    apri({ spediamo: { ...bozza, alPunto: true } })
+    await waitFor(() => expect(h.sincronizza).toHaveBeenCalled())
+    expect(h.sincronizza.mock.calls[0][2]).not.toHaveProperty('alPunto')
   })
 
   it('un ordine annullato con una spedizione lo dice chiaramente', () => {

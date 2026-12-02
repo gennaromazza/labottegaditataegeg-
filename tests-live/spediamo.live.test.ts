@@ -43,6 +43,7 @@ beforeAll(async () => {
     assicurazione: '',
     sabato: false,
     riferimento: riferimentoOrdine(0),
+    alPunto: false,
   }
 })
 
@@ -75,7 +76,7 @@ it('crea una bozza con prezzo, la rilegge e ricostruisce il modulo', async () =>
   expect(riferimentoNostro(letta.referenceNumber)).toBe(true)
   const ricostruiti = datiDaDettaglio(letta)
   expect(ricostruiti.colli).toEqual(dati.colli)
-  expect(ricostruiti).toMatchObject({ dataRitiro: dati.dataRitiro, note: 'prova', riferimento: dati.riferimento, contrassegno: '', sabato: false })
+  expect(ricostruiti).toMatchObject({ dataRitiro: dati.dataRitiro, note: 'prova', riferimento: dati.riferimento, contrassegno: '', sabato: false, alPunto: false })
   expect(ricostruiti.destinatario.cap).toBe('81031')
   expect(validaDati(ricostruiti)).toEqual([])
   expect((await client.elenco('draft')).map((s) => s.id)).toContain(creata.id)
@@ -106,6 +107,30 @@ it('modifica: peso, due colli, contrassegno e assicurazione cambiano il prezzo; 
   await client.modifica(id, spedizioneIo())
   expect(datiDaDettaglio(await client.leggi(id))).toMatchObject({ contrassegno: '', assicurazione: '', note: 'prova' })
   expect(centDa((await client.leggi(id)).totalPrice)).toBe(prima)
+})
+
+it('portato da noi in un punto Poste: costa meno, il mittente resta il negozio, e si torna indietro', async () => {
+  // non stampa niente delle impostazioni: contengono l'IBAN
+  console.info(`Punti Poste attivi sull'account: ${String(conto.pickupPointsEnabled)}`)
+  const id = create[0]
+  const aDomicilio = centDa((await client.leggi(id)).totalPrice)!
+
+  const alPunto = await client.modifica(id, parametriSpedizione({ ...dati, alPunto: true }, { iban: conto.iban, intestatario: conto.bankAccountHolder }))
+  console.info(`Prezzo con ritiro in negozio: ${aDomicilio} cent; portato al punto: ${centDa(alPunto.totalPrice)} cent`)
+  expect(centDa(alPunto.totalPrice)).toBeLessThan(aDomicilio)
+
+  const letta = await client.leggi(id)
+  console.info(`senderServicePointId riletto: ${JSON.stringify(letta.senderServicePointId)}`)
+  expect(modificabileDallApp(letta)).toBe(true)
+  expect(riassunto(letta, '2026-12-02').alPunto).toBe(true)
+  const ricostruiti = datiDaDettaglio(letta)
+  expect(ricostruiti.alPunto).toBe(true)
+  expect(ricostruiti.mittente).toMatchObject({ id: dati.mittente.id, nome: dati.mittente.nome, indirizzo: dati.mittente.indirizzo })
+
+  await client.modifica(id, spedizioneIo())
+  const tornata = await client.leggi(id)
+  expect(datiDaDettaglio(tornata).alPunto).toBe(false)
+  expect(centDa(tornata.totalPrice)).toBe(aDomicilio)
 })
 
 it('un CAP sbagliato è rifiutato con il campo in italiano, e non crea niente', async () => {

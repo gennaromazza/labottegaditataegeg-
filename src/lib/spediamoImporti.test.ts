@@ -13,6 +13,7 @@ const base: DatiSpedizione = {
   assicurazione: '',
   sabato: false,
   riferimento: 'ORD-1-abcd',
+  alPunto: false,
 }
 
 const conPeso = (peso: string) => ({ ...base, contrassegno: '', colli: [{ ...base.colli[0], peso }] })

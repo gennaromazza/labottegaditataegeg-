@@ -28,7 +28,56 @@ export const datiDiProva = (extra: Partial<DatiSpedizione> = {}): DatiSpedizione
   assicurazione: '',
   sabato: false,
   riferimento: 'ORD-7-ab12',
+  alPunto: false,
   ...extra,
+})
+
+describe('portato da noi in un punto Poste', () => {
+  const collo = { quantita: '1', peso: '2', lunghezza: '30', larghezza: '20', altezza: '10' }
+
+  it('chiede un punto qualsiasi (codice 1) e lo toglie mandandolo vuoto', () => {
+    expect(parametriSpedizione(datiDiProva({ alPunto: true })).senderServicePointId).toBe('1')
+    expect(parametriSpedizione(datiDiProva()).senderServicePointId).toBe('')
+  })
+
+  it('il mittente resta il negozio', () => {
+    expect(parametriSpedizione(datiDiProva({ alPunto: true }))).toMatchObject({ senderId: '5', senderName: 'Bottega', senderAddress: 'Via Uno 1' })
+  })
+
+  it('non serve la data del ritiro, e non si manda', () => {
+    expect(validaDati(datiDiProva({ alPunto: true, dataRitiro: '' }))).toEqual([])
+    const p = parametriSpedizione(datiDiProva({ alPunto: true }))
+    expect(p).not.toHaveProperty('requestedPickupDate')
+    expect(p).not.toHaveProperty('requestedPickupTime')
+  })
+
+  it('un solo collo, fino a 25 kg, lato fino a 100 cm e somma dei lati fino a 150 cm', () => {
+    expect(validaDati(datiDiProva({ alPunto: true, colli: [collo] }))).toEqual([])
+    expect(validaDati(datiDiProva({ alPunto: true, colli: [collo, collo] })).join()).toContain('un solo collo')
+    expect(validaDati(datiDiProva({ alPunto: true, colli: [{ ...collo, quantita: '2' }] })).join()).toContain('un solo collo')
+    expect(validaDati(datiDiProva({ alPunto: true, colli: [{ ...collo, peso: '26' }] })).join()).toContain('25 kg')
+    expect(validaDati(datiDiProva({ alPunto: true, colli: [{ ...collo, lunghezza: '101' }] })).join()).toContain('100 cm')
+    expect(validaDati(datiDiProva({ alPunto: true, colli: [{ ...collo, lunghezza: '80', larghezza: '40', altezza: '31' }] })).join()).toContain('150 cm')
+    // a domicilio gli stessi colli vanno bene
+    expect(validaDati(datiDiProva({ colli: [collo, { ...collo, peso: '26', lunghezza: '101' }] }))).toEqual([])
+  })
+
+  it('si riconosce rileggendo la bozza, e il riassunto nell\'ordine lo ricorda', () => {
+    const base = { id: 'a', status: 'DRAFT', senderName: 'Bottega', packages: [] }
+    expect(datiDaDettaglio({ ...base, senderServicePointId: 1 }).alPunto).toBe(true)
+    expect(datiDaDettaglio({ ...base, senderServicePointId: '1' }).alPunto).toBe(true)
+    expect(datiDaDettaglio({ ...base, senderServicePointId: null }).alPunto).toBe(false)
+    expect(datiDaDettaglio({ ...base, senderServicePointId: '' }).alPunto).toBe(false)
+    expect(riassunto({ ...base, senderServicePointId: 1 }, '2026-12-02')).toMatchObject({ alPunto: true })
+    expect(riassunto(base, '2026-12-02')).not.toHaveProperty('alPunto')
+  })
+
+  it('dall\'app si modifica il punto qualsiasi, non un punto preciso scelto sul sito', () => {
+    const base = { id: 'a', status: 'DRAFT', type: 'DOMESTIC', packages: [] }
+    expect(modificabileDallApp({ ...base, senderServicePointId: 1 })).toBe(true)
+    expect(modificabileDallApp({ ...base, senderServicePointId: '1' })).toBe(true)
+    expect(modificabileDallApp({ ...base, senderServicePointId: 56925 })).toBe(false)
+  })
 })
 
 describe('parametri della richiesta', () => {

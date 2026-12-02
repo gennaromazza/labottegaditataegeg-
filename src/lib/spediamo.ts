@@ -22,6 +22,13 @@ export const LIMITI = {
   assicurazioneCent: 258228,
 }
 
+/**
+ * Pacco portato da noi in un Ufficio Postale o Punto Poste (costa meno del ritiro in negozio).
+ * Il codice 1 è il "punto qualsiasi": è quello che manda il sito di Spediamo. Limiti da spediamo.it/servizio-spediamo-point.
+ */
+export const PUNTO_QUALSIASI = '1'
+export const LIMITI_PUNTO = { peso: 25, lato: 100, sommaLati: 150 }
+
 export interface Indirizzo {
   nome: string
   referente: string
@@ -56,6 +63,8 @@ export interface DatiSpedizione {
   assicurazione: string // valore assicurato in euro; vuoto = no
   sabato: boolean
   riferimento: string
+  /** Lo portiamo noi in un punto Poste invece di farlo ritirare dal corriere: niente data di ritiro. */
+  alPunto: boolean
 }
 
 // ---- quello che risponde l'API ----
@@ -136,6 +145,8 @@ export interface ImpostazioniApi {
   preferredSenderId?: number | null
   iban?: string | null
   bankAccountHolder?: string | null
+  /** Sull'account si può portare il pacco in un punto (assente se l'API non lo dice). */
+  pickupPointsEnabled?: boolean | null
 }
 
 const spacchetta = <T>(b: Busta<T>): T | undefined => {
@@ -254,14 +265,19 @@ const soloNumero = (t: string) => t.replace(/[\s./-]/g, '')
 /** I riferimenti creati dall'app sono unici; quelli scritti a mano sul sito possono ripetersi. */
 export const riferimentoNostro = (r: string | null | undefined): boolean => /^ORD-\d+-[a-z0-9]{4}$/.test(r ?? '')
 
-/** Il modulo dell'app conosce solo pacchi nazionali a domicilio: il resto si modifica sul sito, per non snaturarlo. */
+const conPunto = (id: number | string | null | undefined) => id !== null && id !== undefined && String(id) !== '' && String(id) !== '0'
+
+/**
+ * Il modulo dell'app conosce pacchi nazionali consegnati a domicilio, ritirati in negozio o portati da noi in un punto qualsiasi:
+ * il resto (anche un punto preciso scelto sul sito, che prende il posto del mittente) si modifica sul sito, per non snaturarlo.
+ */
 export function modificabileDallApp(s: SpedizioneApi): boolean {
   const italia = (p: string | null | undefined) => !p || p === 'IT'
   return (
     (!s.type || s.type === 'DOMESTIC') &&
     italia(s.senderCountry) &&
     italia(s.recipientCountry) &&
-    !s.senderServicePointId &&
+    (!conPunto(s.senderServicePointId) || String(s.senderServicePointId) === PUNTO_QUALSIASI) &&
     !s.recipientServicePointId &&
     !s.letters?.length &&
     !s.suitcases?.length &&
@@ -305,6 +321,20 @@ function controllaImporto(testo: string, massimo: number, cosa: string): string 
   return null
 }
 
+/** I limiti del pacco portato in un punto (le misure malformate le segnala già il controllo dei colli). */
+function controllaPunto(colli: Collo[]): string[] {
+  if (colli.length !== 1 || intero(colli[0].quantita) > 1) return ['Portandolo in un punto Poste si spedisce un solo collo.']
+  const c = colli[0]
+  const e: string[] = []
+  if (numero(c.peso) > LIMITI_PUNTO.peso) e.push(`Portandolo in un punto Poste il pacco può pesare al massimo ${LIMITI_PUNTO.peso} kg.`)
+  const lati = [c.lunghezza, c.larghezza, c.altezza].map(intero)
+  if (lati.some((l) => l > LIMITI_PUNTO.lato)) e.push(`Portandolo in un punto Poste ogni lato può essere al massimo ${LIMITI_PUNTO.lato} cm.`)
+  else if (lati.reduce((a, b) => a + b, 0) > LIMITI_PUNTO.sommaLati) {
+    e.push(`Portandolo in un punto Poste lunghezza + larghezza + altezza possono arrivare al massimo a ${LIMITI_PUNTO.sommaLati} cm.`)
+  }
+  return e
+}
+
 export function validaDati(d: DatiSpedizione): string[] {
   const e = [...controllaIndirizzo(d.mittente, 'mittente'), ...controllaIndirizzo(d.destinatario, 'destinatario')]
   if (d.colli.length === 0) e.push('Aggiungi almeno un collo.')
@@ -318,7 +348,8 @@ export function validaDati(d: DatiSpedizione): string[] {
     if (misure.some((m) => !(m >= 1))) e.push(`${chi}scrivi lunghezza, larghezza e altezza in centimetri interi.`)
     else if (misure.some((m) => m > LIMITI.misura)) e.push(`${chi}ogni misura può essere al massimo ${LIMITI.misura} cm.`)
   })
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.dataRitiro)) e.push('Scegli la data del ritiro.')
+  if (d.alPunto) e.push(...controllaPunto(d.colli))
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(d.dataRitiro)) e.push('Scegli la data del ritiro.')
   if (d.note.trim().length > LIMITI.note) e.push(`Le note per il corriere: al massimo ${LIMITI.note} caratteri.`)
   const cod = controllaImporto(d.contrassegno, LIMITI.contrassegnoCent, 'contrassegno')
   if (cod) e.push(cod)
@@ -351,11 +382,13 @@ export function parametriSpedizione(d: DatiSpedizione, conto: { iban?: string | 
   return {
     type: 'DOMESTIC',
     allMandatory: 'true',
-    requestedPickupDate: d.dataRitiro,
-    requestedPickupTime: d.orarioRitiro,
+    // portato al punto non c'è ritiro: la data (nascosta nel modulo, magari vecchia) non si manda
+    ...(d.alPunto ? {} : { requestedPickupDate: d.dataRitiro, requestedPickupTime: d.orarioRitiro }),
     // una bozza creata sul sito può avere un mittente fuori rubrica (id 0): allora bastano i campi
     ...(d.mittente.id ? { senderId: String(d.mittente.id) } : {}),
     ...campiIndirizzo('sender', d.mittente),
+    // vuoto = ritiro in negozio: così una modifica lo toglie
+    senderServicePointId: d.alPunto ? PUNTO_QUALSIASI : '',
     ...campiIndirizzo('recipient', d.destinatario),
     deliveryNotes: d.note.trim(),
     cashOnDelivery: String(cod !== null),
@@ -407,6 +440,7 @@ export function datiDaDettaglio(s: SpedizioneApi): DatiSpedizione {
     assicurazione: s.insurance ? testoImporto(s.insuranceAmount) : '',
     sabato: Boolean(s.saturdayDelivery),
     riferimento: s.referenceNumber ?? '',
+    alPunto: conPunto(s.senderServicePointId),
   }
 }
 
@@ -429,6 +463,7 @@ export function riassunto(s: SpedizioneApi, oggi: string): SpedizioneSpediamo {
     ...(totale !== undefined ? { totaleCent: totale } : {}),
     ...(s.referenceNumber ? { riferimento: s.referenceNumber } : {}),
     ...(s.waybillAvailable ? { etichetta: true } : {}),
+    ...(conPunto(s.senderServicePointId) ? { alPunto: true } : {}),
     aggiornataIl: oggi,
   }
 }

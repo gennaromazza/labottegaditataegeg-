@@ -41,6 +41,7 @@ const ALTRI: Record<string, string> = {
   insuranceAmount: 'Valore assicurato',
   saturdayDelivery: 'Consegna di sabato',
   packages: 'Colli',
+  senderServicePointId: 'Pacco portato in un punto Poste',
 }
 const COLLO: Record<string, string> = { weight: 'Peso', length: 'Lunghezza', width: 'Larghezza', height: 'Altezza', quantity: 'Quantità' }
 

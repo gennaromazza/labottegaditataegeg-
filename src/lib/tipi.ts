@@ -129,6 +129,7 @@ export interface SpedizioneSpediamo {
   totaleCent?: number
   riferimento?: string // "ORD-<numero>-xxxx": serve a ritrovarla se cambia l'identificativo
   etichetta?: boolean // la lettera di vettura si può scaricare
+  alPunto?: boolean // il pacco lo portiamo noi in un Ufficio Postale o Punto Poste
   aggiornataIl: string // YYYY-MM-DD
 }
 

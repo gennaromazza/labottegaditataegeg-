@@ -117,6 +117,8 @@ export function SpediamoOrdine({ ordine, indirizzo }: Props) {
       const nuova = riassunto(attuale, oggiISO())
       // gli elenchi e il dettaglio non hanno sempre gli stessi campi: non si perde quello che si sapeva
       const unita: SpedizioneSpediamo = { ...(prima.id === nuova.id ? prima : {}), ...nuova }
+      // il dettaglio dice se il punto è stato tolto (per esempio sul sito): allora non si tiene quello di prima
+      if (!nuova.alPunto && attuale.senderServicePointId !== undefined) delete unita.alPunto
       if (!stessaSpedizione(prima, unita)) await sincronizzaSpedizione(ordine.id, prima.id, unita)
     } catch (e) {
       setErrore(messaggio(e))
@@ -140,7 +142,10 @@ export function SpediamoOrdine({ ordine, indirizzo }: Props) {
       if (modificaDi) {
         const attuale = await client!.leggi(modificaDi)
         if (!modificabileDallApp(attuale)) {
-          throw new ErroreSpediamo('dati', 'Questa bozza ha opzioni che l\'app non gestisce (estero, buste, valigie, pallet o punti di ritiro): modificala su spediamo.it.')
+          throw new ErroreSpediamo(
+            'dati',
+            'Questa bozza ha opzioni che l\'app non gestisce (estero, buste, valigie, pallet, consegna in un punto o un punto di ritiro preciso): modificala su spediamo.it.',
+          )
         }
         const dati = datiDaDettaglio(attuale)
         return setModulo({ dati, mittenti, conto, modificaDi })
@@ -163,6 +168,7 @@ export function SpediamoOrdine({ ordine, indirizzo }: Props) {
           assicurazione: '',
           sabato: false,
           riferimento: riferimentoOrdine(ordine.numero),
+          alPunto: false,
         },
       })
     })
@@ -234,6 +240,8 @@ export function SpediamoOrdine({ ordine, indirizzo }: Props) {
         <ModuloSpedizione
           iniziale={modulo.dati}
           mittenti={modulo.mittenti}
+          // se l'API non dice niente si propone lo stesso: in caso Spediamo risponde con il motivo
+          puntiPoste={modulo.conto.pickupPointsEnabled !== false}
           residuoCent={residuoCent(ordine)}
           invio={modulo.modificaDi ? 'Salva le modifiche' : 'Crea la bozza e vedi il prezzo'}
           occupato={occupato}
@@ -281,11 +289,15 @@ export function SpediamoOrdine({ ordine, indirizzo }: Props) {
       {ordine.stato === 'spedito' && collegata.stato === 'DELIVERED' && (
         <p className="avviso" role="status">Il corriere l&apos;ha consegnato: puoi segnare l&apos;ordine come consegnato.</p>
       )}
+      {collegata.alPunto && !bozza && !IN_VIAGGIO.includes(collegata.stato) && !STATI_FINALI.includes(collegata.stato) && (
+        <p className="avviso" role="status">Stampa l&apos;etichetta, attaccala al pacco e porta il pacco in un Ufficio Postale o Punto Poste.</p>
+      )}
       {sparita && (
         <p className="avviso" role="status">Su Spediamo questa spedizione non c&apos;è più (forse è stata eliminata dal sito).</p>
       )}
       {avviso}
       {bozza && !sparita && <p className="nota">Il pagamento si fa su spediamo.it; l&apos;etichetta e il codice compaiono qui subito dopo.</p>}
+      {bozza && !sparita && collegata.alPunto && <p className="nota">Il pacco lo portate voi in un Ufficio Postale o Punto Poste.</p>}
       <div className="azioni">
         {sparita ? (
           <button type="button" disabled={occupato} onClick={() => void esegui(() => scollegaSpedizione(ordine.id, collegata.id))}>

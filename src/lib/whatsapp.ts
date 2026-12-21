@@ -19,9 +19,13 @@ export function normalizzaTelefono(raw: string, prefisso = '39'): string | null 
   return cifre
 }
 
+/** Ordine da spedire che aspetta solo di partire: il riepilogo lo dice e chiede il saldo. */
+const prontoDaSpedire = (o: Ordine): boolean => o.stato === 'pronto' && !eBanco(o)
+
 function rigaResiduo(o: Ordine): string {
   const residuo = residuoCent(o)
   if (o.stato === 'annullato') return 'Ordine annullato'
+  if (residuo > 0 && prontoDaSpedire(o)) return `Attendiamo il saldo di ${formatEuro(residuo)} per spedirlo.`
   if (residuo > 0) return `Da saldare: ${formatEuro(residuo)}`
   if (residuo < 0) return `Pagato in più: ${formatEuro(-residuo)}`
   return 'Saldato'
@@ -33,7 +37,9 @@ export function messaggioOrdine(o: Ordine): string {
     return `• ${r.quantita} × ${r.descrizione}${testo} – ${formatEuro(r.quantita * r.prezzoUnitarioCent)}`
   })
   const parti = [
-    `Ciao ${o.clienteNome}! Ecco il riepilogo del tuo ordine – Tratti di Bottega`,
+    ...(prontoDaSpedire(o)
+      ? [`Ciao ${o.clienteNome}! 📦`, 'Ci siamo: il tuo ordine è pronto per essere spedito. Ecco il riepilogo – Tratti di Bottega']
+      : [`Ciao ${o.clienteNome}! Ecco il riepilogo del tuo ordine – Tratti di Bottega`]),
     '',
     ...righe,
     ...(eBanco(o) ? ['Ritiro al banco'] : []),

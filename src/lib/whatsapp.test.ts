@@ -44,6 +44,31 @@ describe('messaggioOrdine: riga del residuo', () => {
   it('annullato', () => expect(messaggioOrdine(ordineDiProva({ stato: 'annullato' }))).toContain('Ordine annullato'))
 })
 
+describe('messaggioOrdine: ordine pronto da spedire', () => {
+  const pronto = (importoCent: number, extra = {}) =>
+    ordineDiProva({ stato: 'pronto', pagamenti: [{ importoCent, data: '2026-11-05' }], ...extra })
+
+  it('con un acconto dice che è pronto e chiede il saldo', () => {
+    const m = messaggioOrdine(pronto(500))
+    expect(m).toContain('il tuo ordine è pronto per essere spedito')
+    expect(m).toMatch(/Attendiamo il saldo di 12,50\s€ per spedirlo/)
+    expect(m).not.toContain('Da saldare')
+  })
+  it('già saldato non chiede soldi', () => {
+    const m = messaggioOrdine(pronto(1750))
+    expect(m).toContain('pronto per essere spedito')
+    expect(m).toContain('Saldato')
+    expect(m).not.toContain('Attendiamo')
+  })
+  it('al banco e negli altri stati resta il riepilogo di sempre', () => {
+    for (const o of [pronto(500, { modalita: 'banco' }), pronto(500, { stato: 'in preparazione' })]) {
+      const m = messaggioOrdine(o)
+      expect(m).toContain('Da saldare')
+      expect(m).not.toContain('spedi')
+    }
+  })
+})
+
 describe('messaggioSpedizione', () => {
   const indirizzo = { destinatario: 'Anna Rossi', indirizzo: 'Via Roma 1', cap: '81031', citta: 'Aversa', provincia: 'CE' }
   const spedito = (extra = {}) => ordineDiProva({ stato: 'spedito', pagamenti: [{ importoCent: 1750, data: '2026-11-05' }], ...extra })

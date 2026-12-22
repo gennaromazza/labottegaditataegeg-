@@ -139,6 +139,22 @@ describe('Da lavorare', () => {
     expect(h.cambia).toHaveBeenCalledWith('o3', 'spedito', { extra: expect.objectContaining({ corriere: '', tracking: '' }) })
   })
 
+  it('un pronto da spedire ha il messaggio che chiede il saldo', () => {
+    apri()
+    const url = screen.getByRole('link', { name: 'Chiedi il saldo su WhatsApp' }).getAttribute('href')!
+    const testo = decodeURIComponent(url.split('?text=')[1])
+    expect(testo).toContain('pronto per essere spedito')
+    expect(testo).toContain('Per spedirlo aspettiamo il saldo di')
+    expect(testo).not.toContain('ritirar')
+  })
+
+  it('un pronto già saldato si avvisa senza chiedere soldi', () => {
+    h.ordini = [ordineDiProva({ id: 'x', numero: 9, stato: 'pronto', pagamenti: [{ importoCent: 1750, data: '2026-11-05' }] })]
+    apri()
+    expect(screen.getByRole('link', { name: 'Avvisa che è pronto su WhatsApp' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Chiedi il saldo su WhatsApp' })).not.toBeInTheDocument()
+  })
+
   it('un pronto senza nessun pagamento non si può spedire', async () => {
     h.ordini = [ordineDiProva({ id: 'x', numero: 9, stato: 'pronto' })]
     apri()

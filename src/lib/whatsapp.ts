@@ -25,7 +25,7 @@ const prontoDaSpedire = (o: Ordine): boolean => o.stato === 'pronto' && !eBanco(
 function rigaResiduo(o: Ordine): string {
   const residuo = residuoCent(o)
   if (o.stato === 'annullato') return 'Ordine annullato'
-  if (residuo > 0 && prontoDaSpedire(o)) return `Attendiamo il saldo di ${formatEuro(residuo)} per spedirlo.`
+  if (residuo > 0 && prontoDaSpedire(o)) return `Per spedirlo aspettiamo il saldo di ${formatEuro(residuo)}: appena arriva, partiamo!`
   if (residuo > 0) return `Da saldare: ${formatEuro(residuo)}`
   if (residuo < 0) return `Pagato in più: ${formatEuro(-residuo)}`
   return 'Saldato'

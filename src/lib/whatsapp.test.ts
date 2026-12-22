@@ -51,14 +51,14 @@ describe('messaggioOrdine: ordine pronto da spedire', () => {
   it('con un acconto dice che è pronto e chiede il saldo', () => {
     const m = messaggioOrdine(pronto(500))
     expect(m).toContain('il tuo ordine è pronto per essere spedito')
-    expect(m).toMatch(/Attendiamo il saldo di 12,50\s€ per spedirlo/)
+    expect(m).toMatch(/Per spedirlo aspettiamo il saldo di 12,50\s€: appena arriva, partiamo!/)
     expect(m).not.toContain('Da saldare')
   })
   it('già saldato non chiede soldi', () => {
     const m = messaggioOrdine(pronto(1750))
     expect(m).toContain('pronto per essere spedito')
     expect(m).toContain('Saldato')
-    expect(m).not.toContain('Attendiamo')
+    expect(m).not.toContain('aspettiamo')
   })
   it('al banco e negli altri stati resta il riepilogo di sempre', () => {
     for (const o of [pronto(500, { modalita: 'banco' }), pronto(500, { stato: 'in preparazione' })]) {

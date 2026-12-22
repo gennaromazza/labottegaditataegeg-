@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { aggiornaOrdine, cambiaStatoOrdine } from '../data/ordini'
 import { oggiISO } from '../data/util'
-import { formatData } from '../lib/calcoli'
+import { formatData, residuoCent } from '../lib/calcoli'
 import { ErroreRegola, puoCambiareStato } from '../lib/stati'
 import type { Ordine, Spedizione } from '../lib/tipi'
-import { linkSpedizione } from '../lib/whatsapp'
+import { linkSpedizione, linkWhatsApp } from '../lib/whatsapp'
 
 const ERRORE = 'Non sono riuscito a salvare. Controlla la connessione e riprova.'
 
@@ -14,7 +14,7 @@ interface Props {
   indirizzo?: Spedizione
 }
 
-/** Per un ordine pronto: dati del corriere e "Segna come spedito". Per uno spedito: avviso al cliente su WhatsApp. */
+/** Per un ordine pronto: dati del corriere e "Segna come spedito". Su WhatsApp: richiesta del saldo se pronto, avviso di partenza se spedito. */
 export function PannelloSpedizione({ ordine, indirizzo }: Props) {
   const [corriere, setCorriere] = useState(ordine.corriere ?? '')
   const [tracking, setTracking] = useState(ordine.tracking ?? '')
@@ -52,7 +52,12 @@ export function PannelloSpedizione({ ordine, indirizzo }: Props) {
     }
   }
 
-  const link = spedito ? linkSpedizione(ordine, indirizzo) : null
+  const link = spedito ? linkSpedizione(ordine, indirizzo) : linkWhatsApp(ordine)
+  const nomeAvviso = spedito
+    ? 'Avvisa la spedizione su WhatsApp'
+    : residuoCent(ordine) > 0
+      ? 'Chiedi il saldo su WhatsApp'
+      : 'Avvisa che è pronto su WhatsApp'
   const idc = `corriere-${ordine.id}`
   const idt = `tracking-${ordine.id}`
 
@@ -63,24 +68,24 @@ export function PannelloSpedizione({ ordine, indirizzo }: Props) {
           <strong>Spedito{ordine.dataSpedizione ? ` il ${formatData(ordine.dataSpedizione)}` : ''}.</strong> Ora avvisa il cliente:
         </p>
       )}
-      {spedito && (
-        <div className="azioni">
-          {link ? (
-            <a className="bottone" href={link} target="_blank" rel="noopener noreferrer">Avvisa la spedizione su WhatsApp</a>
-          ) : (
-            <>
-              <button type="button" disabled>Avvisa la spedizione su WhatsApp</button>
-              <small>Aggiungi il telefono del cliente</small>
-            </>
-          )}
+      <div className="azioni">
+        {link ? (
+          <a className="bottone" href={link} target="_blank" rel="noopener noreferrer">{nomeAvviso}</a>
+        ) : (
+          <>
+            <button type="button" disabled>{nomeAvviso}</button>
+            <small>Aggiungi il telefono del cliente</small>
+          </>
+        )}
+        {spedito && (
           <Link
             className="bottone secondario-link"
             to={`/spese?categoria=Spedizioni&descrizione=${encodeURIComponent(`Spedizione ordine n. ${ordine.numero}`)}`}
           >
             Registra il costo della spedizione
           </Link>
-        </div>
-      )}
+        )}
+      </div>
       <form onSubmit={(e) => void salva(e)} aria-label="Dati di spedizione dell'ordine">
         <div className="griglia2">
           <div>
